@@ -172,6 +172,9 @@ qBittorrent. These are intended to be the first integrations, not permanent limi
 application. Since 0.4.0 (Phase D), Transmission 4.0 or newer can take qBittorrent's place and Jackett
 Prowlarr's; see [Connecting the services](#connecting-the-services).
 
+Background, screenshots and a full walkthrough are in the blog post:
+[Media Acquisition Manager for Jellyfin: What It Is and How to Install It](https://vahac.com/blogs/media-acquisition-manager-for-jellyfin/?utm_source=github).
+
 > **Security:** until the owner account exists, whoever opens the app first becomes the owner, and
 > the app speaks plain HTTP. Create the owner first, then open the port only on a network you trust
 > or behind a reverse proxy that adds HTTPS. The Docker Compose file publishes the port on
