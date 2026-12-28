@@ -29,7 +29,7 @@ queues or "monitors" by itself is exactly what the specification refuses.
 
 **A recommendation is a catalog work the library lacks, listed with every reason it is there — each
 a chip on its card — in the order of a fixed score of those reasons; the app never sends, queues or
-picks a release for it: "Releases" opens the Search page, and the person downloads through the
+picks a release for it: "Releases" opens a search for it, and the person downloads through the
 Download dialog as from any search (Vasyl's decisions 1, 2, 3 and 5).**
 
 **The seeds are the library's works the catalog knows.** A computation reads the library's films and
@@ -129,8 +129,12 @@ a missing season or none named. A work a followed job (`Created`, `Submitted`, `
 of it is under way; a failed job changes nothing. All of it is read on every request, never stored.
 
 **Never sent.** No endpoint, run or loop of MAM-33 writes a download job, adds to a client or
-follows a work. A card's **Releases** opens `/search?q=<title> (<year>)&tmdbId=<id>` — the film's
-TMDb id only, since the Search page takes a film's — and the person picks a release there, sends it
+follows a work. A card's **Releases** opens the Search page's search (`SearchView`) in a dialog over
+the whole screen (Vasyl, 2026-12-28; the Search page itself before), at the list's own address with
+`&q=<title> (<year>)&tmdbId=<id>` beside its tab and order, then the search's `&id=` — the film's
+TMDb id only, since the search takes a film's. The address, not the page's memory, opens it, so F5
+keeps it and Back closes it, and the list stays mounted under it with its filters, page and scroll,
+which going to another page lost. The person picks a release there, sends it
 through the Download dialog (MAM-13, the destination its tracker section is mapped to, ADR 0020) and
 follows it on Jobs. A work leaves the list once a library sync holds it.
 

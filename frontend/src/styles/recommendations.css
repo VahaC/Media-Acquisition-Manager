@@ -2,9 +2,9 @@
    the toolbar and the empty states; library.css for the run panel's row and status line;
    modal-tabs.css for the tabs; ui-primitives.css for cards and badges) don't have — the grid of
    cards, a card's poster beside its text, the rating in its corner, the reason chips, the
-   availability line, the row a hidden card leaves, the Description dialog and the catalog's
-   attribution. Imported by each
-   component that uses it. Tokens only, so dark mode needs nothing of its own. */
+   availability line, the row a hidden card leaves, the Description and Releases dialogs and the
+   catalog's attribution. Imported by each component that uses it. Tokens only, so dark mode needs
+   nothing of its own. */
 
 /* The current tab's toolbar, banner, cards and pager, spaced like the page around them. */
 .recommendation-panel {
@@ -229,4 +229,24 @@
   line-height: 1.6;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+/* The Releases dialog: the whole screen, as the search it shows is a page of its own. Three classes, so
+   it wins over `.ui-dialog-content.settings-dialog` whichever sheet loads first. */
+.ui-dialog-content.settings-dialog.recommendation-releases-dialog {
+  inset: 0;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--background);
+  transform: none;
+}
+
+/* The body fills the screen between the title and Close, also while the search has nothing to show;
+   its sections keep their own heights. */
+.recommendation-releases-dialog .settings-dialog-body {
+  flex: 1;
+  align-content: start;
 }

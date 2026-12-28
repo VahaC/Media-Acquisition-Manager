@@ -460,6 +460,13 @@ const pages: PageCase[] = [
     content: () => screen.findByRole('heading', { level: 2, name: yellowstoneRecommendation.title }),
   },
   {
+    page: 'Recommendations, with a work\'s releases',
+    path: `/recommendations?id=${searchId}`,
+    signedIn: true,
+    heading: [1, ['recommendations', 'card.releases']],
+    content: () => screen.findByRole('heading', { level: 3, name: tolokaRemux.title }),
+  },
+  {
     page: 'Jobs',
     path: '/jobs',
     signedIn: true,

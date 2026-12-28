@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { RecommendationCard } from '@/components/recommendations/RecommendationCard'
+import { RecommendationReleasesDialog } from '@/components/recommendations/RecommendationReleasesDialog'
 import { RecommendationFilters, type RecommendationFilterValues } from '@/components/recommendations/RecommendationFilters'
 import { RecommendationRunPanel } from '@/components/recommendations/RecommendationRunPanel'
 import { RecommendationSourceFailures } from '@/components/recommendations/RecommendationSourceFailures'
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/lib/auth-store'
 import { qk, useRecommendationSettings, useRecommendations } from '@/lib/queries'
 import { enabledTabs, sortFrom, tabMixesKinds } from '@/lib/recommendations'
+import { asksForReleases } from '@/lib/releases-address'
 import type { RecommendationFacets, RecommendationSort, RecommendationTab } from '@/lib/types'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
@@ -33,19 +35,23 @@ const NO_FILTERS: RecommendationFilterValues = { reason: '', genreId: '', decade
  * yet (Vasyl's decision 2), each with why it is here and what the release sources had for it. The
  * lists are computed for the installation after every library sync; each user reads the tabs they
  * switched on in their Profile (decision 5), without the works they marked "Not interested" (decision
- * 3). A recommendation only proposes (ADR 0023): "Releases" opens the Search page, and nothing is
- * ever sent from here.
+ * 3). A recommendation only proposes (ADR 0023): "Releases" opens a search for the work over the
+ * whole screen, where the person picks one to download; nothing is ever sent by itself.
  *
  * The tab is in the address (`?tab=Movies`), so F5 and a link keep it; a tab that isn't one, or that
  * the user has off, reads as the first one they have on. So is the order of the works (`&sort=Rating`,
  * left out for Score, the server's default); one that isn't an order reads as Score. With every tab off the page says where to
  * turn one on. The settings must load first: they decide which tabs there are; a failed refresh of
  * them keeps the tabs they last gave under a banner.
+ *
+ * The search "Releases" opens is in the address too, beside the tab (releases-address.ts): F5 keeps the
+ * dialog, Back closes it, and the list under it stays as it was — its filters, its page, its scroll.
  */
 export function RecommendationsPage() {
   const { t } = useTranslation(['recommendations', 'common'])
   const settings = useRecommendationSettings()
   const load = useLoadRetry(settings)
+  const [searchParams] = useSearchParams()
   const tabs = settings.data ? enabledTabs(settings.data) : []
 
   return (
@@ -82,6 +88,10 @@ export function RecommendationsPage() {
       ) : settings.data ? (
         <RecommendationLists tabs={tabs} />
       ) : null}
+
+      {/* The page's, not the card's: an address opened afresh has the dialog before any card, and a
+          list computed again meanwhile may drop the card. */}
+      {asksForReleases(searchParams) && <RecommendationReleasesDialog />}
     </div>
   )
 }

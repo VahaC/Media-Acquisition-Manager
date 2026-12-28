@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { formatNumber } from '@/lib/format'
 import { profileApi } from '@/lib/profile-api'
 import { qk } from '@/lib/queries'
@@ -15,15 +15,8 @@ import { allTabsOn, covenant, firstQueryOf, guardians, listOf, martian, runOf, y
 vi.mock('@/lib/recommendations-api')
 vi.mock('@/lib/profile-api')
 
-// MAM-33 — a recommendation's card: what it shows, Releases, and Not interested with its Undo.
-
-/** The address the app is at, path and search. */
-function AddressProbe() {
-  const { pathname, search } = useLocation()
-  return <output data-testid="address">{pathname + search}</output>
-}
-
-const address = () => screen.getByTestId('address').textContent
+// MAM-33 — a recommendation's card: what it shows, where Releases leads (RecommendationsPage.releases
+// has the dialog it opens), and Not interested with its Undo.
 
 /** The card titled `title`. */
 const card = (title: string) => screen.getByRole('article', { name: title })
@@ -45,10 +38,8 @@ function renderPage(items: Recommendation[] = [guardians, martian, covenant], pa
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/recommendations" element={<RecommendationsPage />} />
-          <Route path="/search" element={<p>The Search page</p>} />
           <Route path="/library" element={<p>The Library page</p>} />
         </Routes>
-        <AddressProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -189,21 +180,18 @@ describe('RecommendationsPage cards', () => {
   })
 
   it.each([
-    ['a film, narrowed by its TMDb id', guardians, '/search?q=Guardians%20of%20the%20Galaxy%20Vol.%203%20(2023)&tmdbId=447365'],
-    ['a show, by its title and year alone', yellowstone, '/search?q=Yellowstone%20(2018)'],
-  ])('opens the Search page for %s from Releases', async (_, item, expected) => {
+    ['a film, narrowed by its TMDb id', guardians, { q: 'Guardians of the Galaxy Vol. 3 (2023)', tmdbId: '447365' }],
+    ['a show, by its title and year alone', yellowstone, { q: 'Yellowstone (2018)' }],
+  ])('links Releases to a search for %s, over the list it is in', async (_, item, search) => {
     // Arrange
-    const { user } = renderPage([item])
-    const releases = within(await cardOnScreen(item.title)).getByRole('link', { name: 'Releases' })
-    const href = releases.getAttribute('href')
+    const path = '/recommendations?tab=Series&sort=Rating'
 
     // Act
-    await user.click(releases)
+    renderPage([item], path)
 
     // Assert
-    expect(href).toBe(expected)
-    expect(address()).toBe(expected)
-    expect(screen.getByText('The Search page')).toBeInTheDocument()
+    const releases = within(await cardOnScreen(item.title)).getByRole('link', { name: 'Releases' })
+    expect(releases).toHaveAttribute('href', `${path}&${new URLSearchParams(search)}`)
   })
 
   it('keeps a title holding & or # whole in the Releases link', async () => {

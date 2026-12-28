@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { BookOpenText, Download, EyeOff, Loader2, Search, Star, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { RecommendationAvailabilityLine } from '@/components/recommendations/RecommendationAvailabilityLine'
 import { RecommendationOverviewDialog } from '@/components/recommendations/RecommendationOverviewDialog'
 import { RecommendationReasons } from '@/components/recommendations/RecommendationReasons'
@@ -10,6 +10,7 @@ import { FieldErrorLine } from '@/components/shared/FieldErrorLine'
 import { Button } from '@/components/ui/button'
 import { formatNumber } from '@/lib/format'
 import { useDismissRecommendation, useUndismissRecommendation } from '@/lib/queries'
+import { releasesLink } from '@/lib/releases-address'
 import type { Recommendation } from '@/lib/types'
 import { getApiErrorMessage } from '@/lib/utils'
 import '@/styles/recommendations.css' // .recommendation-* — the card, its head, meta, actions and the hidden row
@@ -29,8 +30,9 @@ interface RecommendationCardProps {
  * original under it when it differs), the rating with its votes in the card's top-right corner, year,
  * the genres on a line of their own, why it is recommended, what the release
  * sources had at their last check, and a Downloading badge while a download job someone follows
- * matches it. "Releases" opens the Search page searched for it — with its TMDb id when it is a film,
- * which narrows the search to it. "Description" opens what it is about (RecommendationOverviewDialog).
+ * matches it. "Releases" opens a search for it over the page (RecommendationReleasesDialog) — with its
+ * TMDb id when it is a film, which narrows the search to it; a link, so a middle click opens it in a
+ * tab of its own. "Description" opens what it is about (RecommendationOverviewDialog).
  * "Not interested" hides it for this user only.
  *
  * Once hidden, the card stays in its place as one line with Undo, rather than the grid closing up
@@ -43,6 +45,7 @@ export function RecommendationCard({ item, hidden, onHidden, onRestored }: Recom
   const hiddenId = useId()
   const dismiss = useDismissRecommendation()
   const undismiss = useUndismissRecommendation()
+  const [searchParams] = useSearchParams()
   const [error, setError] = useState<string | null>(null)
   // The button the person pressed goes away with the card or the line, so the focus moves to the one
   // that takes its place. Not on the first render: a card that simply loads takes no focus.
@@ -101,10 +104,6 @@ export function RecommendationCard({ item, hidden, onHidden, onRestored }: Recom
     ? null
     : formatNumber(item.rating, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const ratingInFull = t('card.rating', { count: item.voteCount, rating, votes: formatNumber(item.voteCount) })
-  // Encoded, so a `&` or a `#` in a title stays part of it. The Search page makes the search from
-  // `q` (a bracketed year ending it is the year) and narrows a film by its TMDb id.
-  const releasesUrl = `/search?q=${encodeURIComponent(item.searchText)}`
-    + (item.searchTmdbId === null ? '' : `&tmdbId=${encodeURIComponent(item.searchTmdbId)}`)
 
   return (
     <article className="ui-card recommendation-card" aria-labelledby={titleId}>
@@ -146,7 +145,7 @@ export function RecommendationCard({ item, hidden, onHidden, onRestored }: Recom
         <RecommendationAvailabilityLine availability={item.availability} />
         <div className="recommendation-actions" role="group" aria-label={t('card.actions')}>
           <Button asChild variant="outline" size="sm">
-            <Link to={releasesUrl} title={t('card.releases')}>
+            <Link {...releasesLink(searchParams, item)} title={t('card.releases')}>
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="label-text">{t('card.releases')}</span>
             </Link>

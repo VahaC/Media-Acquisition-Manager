@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 // Integrations sheets keep a folder or an address within a phone's screen. MAM-31 — and how wide the
 // destination dialog is, with a source's sections in columns and its name beside its client, and the
 // other dialogs the owner asked wider, with their lists in columns and the integration dialog's short
-// fields in pairs.
+// fields in pairs. And that the Releases dialog covers the whole screen.
 
 interface Rule {
   /** The @media query the rule sits in; null at the top level. */
@@ -254,6 +254,26 @@ describe('the destination dialog', () => {
     const phonePadding = parseFloat(declared('ui-primitives.css', '.ui-dialog-content').padding)
     expect(perRow(480 / 16 - 2 * phonePadding, pair['grid-template-columns'], pair.gap)).toBe(1)
     expect(declared('destinations.css', '.destinations-pair', PHONE)).toEqual({})
+  })
+})
+
+// Vasyl's decision of 2026-12-28: a recommendation's Releases open over the whole screen.
+describe('the Releases dialog', () => {
+  it('covers the whole screen, with nothing of the centred dialog it is built on left', () => {
+    // Arrange
+    const centred = declared('ui-primitives.css', '.ui-dialog-content')
+
+    // Act
+    const dialog = declared('recommendations.css', '.ui-dialog-content.settings-dialog.recommendation-releases-dialog')
+
+    // Assert
+    expect(centred).toMatchObject({ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' })
+    expect(dialog).toMatchObject({
+      inset: '0', width: 'auto', 'max-width': 'none', 'max-height': 'none', transform: 'none', border: '0', 'border-radius': '0',
+    })
+    // Its body takes the room between the title and Close, the one scroller.
+    expect(declared('recommendations.css', '.recommendation-releases-dialog .settings-dialog-body').flex).toBe('1')
+    expect(declared('settings-dialog.css', '.settings-dialog-body')['overflow-y']).toBe('auto')
   })
 })
 

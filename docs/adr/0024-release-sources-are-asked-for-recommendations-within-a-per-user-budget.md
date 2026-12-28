@@ -186,7 +186,7 @@ source added later is searched for a work only when the work is next due.
 
 The budget limits only what the app asks by itself: a person's own search on the Search page counts
 against nothing and is never refused for it. A work found is not downloaded, picked or queued: the
-card says what the sources have, and **Releases** opens the Search page
+card says what the sources have, and **Releases** opens a person's own search for it
 ([ADR 0023](0023-a-recommendation-only-proposes-explains-every-reason-and-never-sends.md)).
 
 ## The catalog's title in its language (added 0.5.0, MAM-46)

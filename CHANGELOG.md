@@ -608,6 +608,16 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
   `DownloadsSendHttpTests.Create_names_the_job_and_its_audit_row_by_the_listings_description_when_the_listing_gave_one`,
   `ReplacementQuarantineFlowHttpTests.Flow_names_the_job_on_every_row_of_its_trail_by_the_listings_description_when_the_listing_gave_one`,
   `release-name.test.ts`, `ReleaseRow.test.tsx` and `DownloadDialog.test.tsx` pin it.
+- **A recommendation's Releases open in a dialog over the whole screen, not on the Search page
+  (2026-12-28, Vasyl's decision, ADR 0023).** The dialog shows what the Search page shows for the work —
+  the narrowing fields, **In your library**, **Available releases**, **Details** and **Download** —, and
+  closing it (**Close**, the X, Escape or the browser's Back) returns to the list as it was: its
+  filters, its page and its scroll, which leaving for the Search page lost. It is in the address beside
+  the list's tab and order (`/recommendations?tab=Movies&q=Alien+(1979)&tmdbId=348`, then `&id=`), so F5
+  keeps it and a middle click opens it in a tab of its own; **Apply** makes a new history entry, which
+  Back returns from, and closing goes past all of them. The Search page, its addresses and the header's
+  search are as they were. `RecommendationsPage.releases.test.tsx`, `releases-address.test.ts` and
+  `downloads.test.ts` pin it.
 
 ### Notes for upgraders
 
