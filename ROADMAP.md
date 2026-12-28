@@ -163,14 +163,16 @@ the limits' 429s and an English browser's sign-in page rest on the tests (MAM-48
 the check found was fixed on 2026-10-21 under 0.5.0, after that image — `/api/health/ready` writing
 Ukrainian as raw UTF-8, a name for the TMDb catalog language `ch-GU`, Profile's Claude Desktop block
 pinned to `mcp-remote@0.15.2`, a line on Profile saying which address an assistant needs and the
-block's hint saying to quit Claude Desktop before pasting it —, and goes out when Vasyl publishes
-0.5.0 again, under the same number; the image published on 2026-10-20 has none of it. The README's
-and the CHANGELOG's slips it found were corrected too. At the end the check's tokens were revoked,
-the member deleted and both assistants' `mam` removed; Vasyl then cancelled the sent download in the
-web app and set his own language back to English, so production is as before the check but for its
+block's hint saying to quit Claude Desktop before pasting it —, and went out when Vasyl published
+0.5.0 again on 2026-10-22, under the same number; the image published on 2026-10-20 has none of it.
+The README's and the CHANGELOG's slips it found were corrected too. At the end the check's tokens
+were revoked, the member deleted and both assistants' `mam` removed; Vasyl then cancelled the sent
+download in the web app and set his own language back to English, so production is as before the check but for its
 audit rows, the revoked tokens' rows, the deleted member's traces and that cancelled job. On
 2026-10-21 Vasyl had the headings of Phases A, C, D and E below marked shipped, each with its
-release, as Phase B's is.
+release, as Phase B's is. Release 0.5.1 (2026-12-28), of no phase, opens a recommendation's Releases
+in a dialog over the list, leaves other films out of a search by id, and is built on .NET 10.0.16 for
+its security fixes.
 This file lists unshipped phases only. When a phase ships, its heading becomes
 `### ✅ Shipped (<release>) Phase …`, and its detail later moves to `HISTORY.md`. The phases
 follow §6 of the
@@ -186,7 +188,7 @@ in 0.3.0 as published again, under the same number, on 2026-10-13. Phase D is re
 the version since MAM-30, with
 Transmission instead of qBittorrent and Jackett instead of Prowlarr (Vasyl's decisions of
 2026-10-13, MAM-29). Phase E is release 0.5.0, the version since MAM-5, published on 2026-10-20;
-MAM-48's fixes go out when it is published again, under the same number.
+MAM-48's fixes went out when it was published again, under the same number, on 2026-10-22.
 
 ## Phases
 
@@ -700,7 +702,7 @@ episode, and how much space could really be recovered — without the app guessi
   newest 90 releases are read every 3 hours for "New on Toloka" ([ADR
   0024](docs/adr/0024-release-sources-are-asked-for-recommendations-within-a-per-user-budget.md)). A
   card's **Releases** opens the Search page with the work — in a dialog over the whole screen since
-  2026-12-28 (0.5.0) —; nothing is sent by itself. Its **Description**
+  2026-12-28 (0.5.1) —; nothing is sent by itself. Its **Description**
   opens the catalog's overview of it, in English for now, asked on the click and kept per language
   (0.4.0, Vasyl, 2026-10-14; in the reader's language, Ukrainian or English, since MAM-46 in 0.5.0).
   "Not interested"
@@ -2380,7 +2382,7 @@ rest on the tests, as the **Tests** paragraph above and the README's
 ### ✅ Shipped (0.5.0) Phase E — Scripts, AI assistants and languages
 
 **Release:** 0.5.0, published on 2026-10-20; MAM-48 checked it on production on 2026-10-21, and its
-fixes go out when 0.5.0 is published again, under the same number (Vasyl's decision of 2026-10-21).
+fixes went out when 0.5.0 was published again on 2026-10-22, under the same number (Vasyl's decision of 2026-10-21).
 **Tickets:** MAM-5 and MAM-45 to MAM-48. Not one of specification §6's phases:
 Vasyl asked for it on 2026-10-14 — take MAM-5 (personal access tokens) out of Phase A, add MCP, and
 make the app multilingual.
@@ -2732,7 +2734,7 @@ app in Ukrainian.
   status and release list and the CHANGELOG's build dates of MAM-45 and MAM-46; and F10 `/mcp` in the
   desktop app's Code tab opening Settings → Connectors, claude.ai's cloud catalogue where `mam` never
   shows, so the README now says how to see the connection there. The four code fixes and Profile's
-  hints rest on the tests and go out when Vasyl publishes 0.5.0 again; the image published on 2026-10-20 has none of them.
+  hints rest on the tests and went out when Vasyl published 0.5.0 again on 2026-10-22; the image published on 2026-10-20 has none of them.
   Observed, not looked into (O1): the member's `get_status` said "1 release source failing" while the
   owner's said none at 08:45 UTC and his Recommendations page shows no source failing. Rest on the
   tests: an expired token; the owner's password reset and **Disable** revoking a user's tokens, and

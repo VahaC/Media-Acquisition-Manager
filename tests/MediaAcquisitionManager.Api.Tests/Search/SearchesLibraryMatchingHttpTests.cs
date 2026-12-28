@@ -30,10 +30,10 @@ namespace MediaAcquisitionManager.Api.Tests.Search;
 // two sources — is shown as a conflict. Titles compare in any letter case and punctuation, with or
 // without their apostrophes, never by likeness or by a year ± 1. Below the matches, a work none of that
 // finds but whose one title or one file path holds every word of the title, each a whole word, is listed
-// as only that — never a match — up to a limit, with how many more there are (MAM-12, ADR 0012). Each
-// card is the Library page's own, versions and verified facts included, and what only the owner may read
-// stays the owner's on every read. No release source is set up here: the library side answers whatever
-// the sources do.
+// as only that — never a match — up to a limit, with how many more there are (MAM-12, ADR 0012), unless
+// its own ids say it is another than the one whose id the search gives. Each card is the Library page's
+// own, versions and verified facts included, and what only the owner may read stays the owner's on every
+// read. No release source is set up here: the library side answers whatever the sources do.
 public sealed class SearchesLibraryMatchingHttpTests : IClassFixture<MediaAcquisitionManagerApiFactory>, IAsyncLifetime
 {
     private const string BaseUrl = "/api/searches";
@@ -426,6 +426,61 @@ public sealed class SearchesLibraryMatchingHttpTests : IClassFixture<MediaAcquis
         var read = await ReadAsync(response, cancellationToken);
         Assert.Equal(expected, read.Library.Select(match => (match.Work.Id, match.Evidence)));
         Assert.Equal(2, read.LibraryUnlistedCount);
+    }
+
+    [Theory]
+    // As a recommendation's Releases asks for it: "Butch Cassidy and the Sundance Kid" holds "the" and "kid",
+    // but its own TMDb id says it is another film. One no source gave an id may still be the film.
+    [InlineData("10098", new[] { "The Kid Restored" })]
+    // Without an id nothing says so, and both are there to look at.
+    [InlineData(null, new[] { "Butch Cassidy and the Sundance Kid", "The Kid Restored" })]
+    public async Task Create_and_get_leave_out_a_work_holding_the_words_when_its_ids_say_it_is_another(string? tmdbId, string[] listed)
+    {
+        //Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var butch = await _works.Create();
+        await _works.AddTitle(butch.Id, "Butch Cassidy and the Sundance Kid", MediaTitleKind.Display, 1969, null, "Living room", "k1");
+        await _works.AddIdentifier(butch.Id, MediaIdentifierScheme.Imdb, "tt0064115", null, "Living room", "k1");
+        await _works.AddIdentifier(butch.Id, MediaIdentifierScheme.Tmdb, "642", null, "Living room", "k1");
+        var withoutIds = await _works.Create();
+        await _works.AddTitle(withoutIds.Id, "The Kid Restored", MediaTitleKind.Display, 1921, null, "Living room", "k2");
+        var created = await CreateAsync(new SearchRequest("The Kid", "1921", TmdbId: tmdbId), cancellationToken);
+
+        //Act
+        // The page's F5, matched again.
+        var response = await _factory.GetHttpRequest($"{BaseUrl}/{created.Id}", _member.AccessToken);
+
+        //Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var read = await ReadAsync(response, cancellationToken);
+        foreach (var search in new[] { created, read })
+        {
+            Assert.Equal(listed, search.Library.Select(match => match.Work.Title!));
+            Assert.All(search.Library, match => Assert.Equal(MatchEvidence.Words, match.Evidence));
+            Assert.Equal(0, search.LibraryUnlistedCount);
+        }
+    }
+
+    [Fact]
+    public async Task Create_does_not_count_the_works_holding_the_words_that_their_ids_say_are_others()
+    {
+        //Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        // More of them than the search lists: not one is said to be "more works holding these words".
+        for (var number = 1; number <= LibraryMatcher.MaximumWorksByWords + 2; number++)
+        {
+            var work = await _works.Create();
+            await _works.AddTitle(work.Id, $"Rambo Tribute {number}", MediaTitleKind.Display, 2020, null, "Living room", $"r{number}");
+            await _works.AddIdentifier(
+                work.Id, MediaIdentifierScheme.Tmdb, number.ToString(CultureInfo.InvariantCulture), null, "Living room", $"r{number}");
+        }
+
+        //Act
+        var search = await CreateAsync(new SearchRequest("Rambo", "2008", TmdbId: "7555"), cancellationToken);
+
+        //Assert
+        Assert.Empty(search.Library);
+        Assert.Equal(0, search.LibraryUnlistedCount);
     }
 
     [Fact]

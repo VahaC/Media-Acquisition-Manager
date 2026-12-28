@@ -24,7 +24,8 @@ namespace MediaAcquisitionManager.Core.Matching;
 /// </para>
 /// <para>
 /// MAM-12 — <see cref="MatchByWords"/> lists, below the matches, a work holding every word of a title
-/// sought; never a match, and never used for a release (ADR 0012).
+/// sought; never a match, and never used for a release (ADR 0012). A work whose own ids say it is another
+/// (<see cref="IsAnotherWork"/>) isn't listed that way.
 /// </para>
 /// </remarks>
 public static class WorkMatching
@@ -82,6 +83,10 @@ public static class WorkMatching
     /// <see cref="MatchEvidence.Identifier"/>'s — but a conflict is flagged as <see cref="Match"/> flags
     /// it. A title whose key is empty seeks nothing.
     /// </para>
+    /// <para>
+    /// Whether the work's ids say it is another work altogether is <see cref="IsAnotherWork"/>'s, which the
+    /// caller asks of the work it would list: an episode's words list its series, and the series' ids decide.
+    /// </para>
     /// </remarks>
     public static WorkMatch? MatchByWords(
         WorkClaim claim, IReadOnlyList<ReportedTitle> titles, IReadOnlyList<string> filePaths, IReadOnlyList<MediaIdentifier> identifiers)
@@ -108,6 +113,39 @@ public static class WorkMatching
             var words = TitleMatchKey.Words(TitleMatchKey.For(text)).ToHashSet(StringComparer.Ordinal);
             return sought.Any(title => title.All(words.Contains));
         }
+    }
+
+    /// <summary>
+    /// Whether a work's <paramref name="identifiers"/> say it is not the one <paramref name="claim"/> names: it
+    /// holds an id in a registry the claim gives one of, and shares none with it. <c>false</c> when there is
+    /// nothing to compare — the claim gives no id, or the work holds none in the same registry.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only the listing by words asks it (ADR 0012): a search for "The Kid" by its TMDb id has nothing to say
+    /// about "Butch Cassidy and the Sundance Kid", which holds both words and another TMDb id. A match by title
+    /// stays, its conflict flagged: a source can give the very film a wrong id, and its title still says so.
+    /// </para>
+    /// <para>
+    /// TMDb is one registry here, films and shows alike: a film's id asked for says a work with a show's id is
+    /// another. A number both hold is not compared further, since a person can type a show's number into the
+    /// search's one TMDb field.
+    /// </para>
+    /// </remarks>
+    public static bool IsAnotherWork(WorkClaim claim, IReadOnlyList<MediaIdentifier> identifiers)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        ArgumentNullException.ThrowIfNull(identifiers);
+
+        var claimed = ByRegistry(claim.Identifiers);
+        var compared = ByRegistry(identifiers).Where(id => claimed.Any(other => other.Registry == id.Registry)).ToList();
+        return compared.Count > 0 && !compared.Exists(claimed.Contains);
+
+        static HashSet<(MediaIdentifierScheme Registry, string Value)> ByRegistry(IReadOnlyList<MediaIdentifier> ids) =>
+            ids.Select(Key)
+                .OfType<(MediaIdentifierScheme Scheme, string Value)>()
+                .Select(key => (key.Scheme == MediaIdentifierScheme.TmdbTv ? MediaIdentifierScheme.Tmdb : key.Scheme, key.Value))
+                .ToHashSet();
     }
 
     /// <summary>

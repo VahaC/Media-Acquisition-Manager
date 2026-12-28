@@ -29,7 +29,8 @@ namespace MediaAcquisitionManager.Api.Services.Search;
 /// So at most <see cref="MaximumWorksByWords"/> of them are listed, the first in the list's order, and the
 /// rest only counted; the cut is made by the title each card will show (<see cref="LibraryMapper"/>'s
 /// pick) before any card is read, so a common word costs its candidates' titles, ids and paths, never
-/// hundreds of cards.
+/// hundreds of cards. A work whose own ids say it is another than the one asked for
+/// (<see cref="WorkMatching.IsAnotherWork"/>) is neither listed by its words nor counted.
 /// </para>
 /// <para>
 /// MAM-32 — a search finds movies, series and episodes of no series, as the Library page lists them
@@ -132,6 +133,10 @@ public sealed class LibraryMatcher(ApplicationDbContext db, ILibraryWorkReader r
             }
 
             if (match is null)
+                continue;
+            // Another film by its own ids: holding the words says nothing about the one asked for. Asked of the
+            // work listed, so a series an episode's words would list answers by the show's ids.
+            if (match.Evidence == MatchEvidence.Words && WorkMatching.IsAnotherWork(query, own.Identifiers))
                 continue;
 
             // Back to the rows, for who claimed what (ADR 0006): the match names each id once, and every

@@ -5,6 +5,63 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
 [semantic versioning](https://semver.org/) — released as tags of the Docker image
 `vahac/media-acquisition-manager`.
 
+## [0.5.1] — 2026-12-28
+
+### Security
+
+- **The image runs on .NET 10.0.16, and the app no longer carries a `Microsoft.Bcl.Cryptography` with a
+  known vulnerability
+  ([CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg), high, 7.5).** Checking crafted
+  JSON or CBOR could take .NET up to 10.0.15 excessive CPU, without an account: a denial of service, not a
+  leak. The flaw is in the .NET runtime, which comes with the image's base and not with the app's
+  packages, so the 0.5.0 image of 2026-10-22, older than the fix, has it, and the app reads JSON before
+  sign-in (`POST /api/auth/sign-in`). The Dockerfile needed no change: it names the `10.0` base image,
+  which is 10.0.16 now, and the release job always pulls the newest. The same runtime brings December
+  2026's other fixes for .NET and ASP.NET Core. The package, which every build warned about (NU1903),
+  came at 10.0.2 with `Microsoft.AspNetCore.Authentication.JwtBearer`'s `Microsoft.IdentityModel.*`
+  8.19.2; no newer 10.0.x JwtBearer asks for a fixed one, so the Api project now pins 10.0.16 itself. The
+  app signs its tokens with HMAC-SHA256 and reads no CBOR.
+- **The web app's npm packages have no known vulnerability left (`npm audit`: 22 before, 0 now).** None of
+  them was found to reach the app as it is built. In what the browser gets, axios is 1.23.0 (was 1.20.0):
+  one flaw needs a request path whose start someone else controls, and every path here starts with `/api/`;
+  the other needs axios's fetch adapter, and a browser uses XHR. React Router is 7.18.8 (was 7.18.4), whose
+  flaw is in server-side rendering, which the app has none of. `follow-redirects` works only in Node. The
+  rest are tools of a development PC and the build: Vite is 8.4.6 (was 8.3.1), whose critical flaw needs a
+  development server opened to the network, and this one listens on the PC alone; Vitest, ESLint,
+  typescript-eslint, `cross-spawn`, `minimatch` and others moved with it. Only `package-lock.json` changed:
+  every version is within the ranges `package.json` already had.
+
+### Changed
+
+- **A recommendation's Releases open in a dialog over the whole screen, not on the Search page
+  (2026-12-28, Vasyl's decision, ADR 0023).** The dialog shows what the Search page shows for the work —
+  the narrowing fields, **In your library**, **Available releases**, **Details** and **Download** —, and
+  closing it (**Close**, the X, Escape or the browser's Back) returns to the list as it was: its
+  filters, its page and its scroll, which leaving for the Search page lost. It is in the address beside
+  the list's tab and order (`/recommendations?tab=Movies&q=Alien+(1979)&tmdbId=348`, then `&id=`), so F5
+  keeps it and a middle click opens it in a tab of its own; **Apply** makes a new history entry, which
+  Back returns from, and closing goes past all of them. The Search page, its addresses and the header's
+  search are as they were. `RecommendationsPage.releases.test.tsx`, `releases-address.test.ts` and
+  `downloads.test.ts` pin it.
+
+### Fixed
+
+- **A search by an id no longer lists another film for sharing the title's words (Vasyl's report of
+  2026-12-28, [ADR 0012](docs/adr/0012-a-search-or-a-release-matches-a-library-work-by-identifier-then-title-and-year-then-title-alone-and-every-match-is-listed.md)).**
+  A recommendation's **Releases** for "The Kid" (1921), TMDb 10098, showed "Butch Cassidy and the Sundance
+  Kid" (TMDb 642) under **In your library**, because its title holds "the" and "kid". A work that holds
+  the words but whose own ids, in a registry the search gives an id of, are all others is now neither
+  listed nor counted among the works left out, on the Search page, in the Releases dialog and in MCP's
+  `search_releases`. A search without an id lists what it did, a work with no such id is still listed,
+  and a match by title keeps its **Conflicting ids** warning. In a search by id a release of such another
+  film no longer says **In your library**. `WorkMatchingTests`, `SearchesLibraryMatchingHttpTests` and
+  `SearchesTvLibraryHttpTests` pin it.
+
+### Notes for upgraders
+
+- **Update to get the .NET fixes.** They are in the image, so only a new image brings them. No migration,
+  no new setting, and nothing changes in the compose file.
+
 ## [0.5.0] — 2026-10-16
 
 ### Added
@@ -608,16 +665,6 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
   `DownloadsSendHttpTests.Create_names_the_job_and_its_audit_row_by_the_listings_description_when_the_listing_gave_one`,
   `ReplacementQuarantineFlowHttpTests.Flow_names_the_job_on_every_row_of_its_trail_by_the_listings_description_when_the_listing_gave_one`,
   `release-name.test.ts`, `ReleaseRow.test.tsx` and `DownloadDialog.test.tsx` pin it.
-- **A recommendation's Releases open in a dialog over the whole screen, not on the Search page
-  (2026-12-28, Vasyl's decision, ADR 0023).** The dialog shows what the Search page shows for the work —
-  the narrowing fields, **In your library**, **Available releases**, **Details** and **Download** —, and
-  closing it (**Close**, the X, Escape or the browser's Back) returns to the list as it was: its
-  filters, its page and its scroll, which leaving for the Search page lost. It is in the address beside
-  the list's tab and order (`/recommendations?tab=Movies&q=Alien+(1979)&tmdbId=348`, then `&id=`), so F5
-  keeps it and a middle click opens it in a tab of its own; **Apply** makes a new history entry, which
-  Back returns from, and closing goes past all of them. The Search page, its addresses and the header's
-  search are as they were. `RecommendationsPage.releases.test.tsx`, `releases-address.test.ts` and
-  `downloads.test.ts` pin it.
 
 ### Notes for upgraders
 

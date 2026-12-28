@@ -153,6 +153,24 @@ public sealed class SearchesTvLibraryHttpTests : IClassFixture<MediaAcquisitionM
         Assert.Equal(holdingTitle, match.MatchedTitle?.Text);
     }
 
+    [Theory]
+    // A film's TMDb id, and another title's IMDb id: the show's own ids say it is neither. The episode holding
+    // the word has no id of its own, so its series' are the ones that tell.
+    [InlineData(null, "10098")]
+    [InlineData("tt0012349", null)]
+    public async Task Create_by_an_id_leaves_out_a_series_of_other_ids_whose_episode_holds_the_words(string? imdbId, string? tmdbId)
+    {
+        //Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        //Act
+        var search = await CreateSearchAsync(new SearchRequest("thundering", ImdbId: imdbId, TmdbId: tmdbId), cancellationToken);
+
+        //Assert
+        Assert.Empty(search.Library);
+        Assert.Equal(0, search.LibraryUnlistedCount);
+    }
+
     [Fact]
     public async Task Create_by_the_series_id_lists_the_series_once_on_its_own_id_over_its_episodes_words()
     {

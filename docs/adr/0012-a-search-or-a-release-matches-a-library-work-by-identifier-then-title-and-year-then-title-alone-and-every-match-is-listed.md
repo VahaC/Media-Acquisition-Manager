@@ -182,7 +182,8 @@ first" finds "First Blood", and "Alien" doesn't find the title "Aliens" (though 
 word and doesn't narrow the listing; ids aren't searched for words, as an id asked for already
 matches by `Identifier`; a key with no word ("!!!") lists nothing. The work carries the title that
 holds the words, a displayed one before an original as for a match, or none when only a path holds
-them, and its conflicting schemes are flagged exactly as a match's are.
+them, and its conflicting schemes are flagged exactly as a match's are. Since 0.5.1 a work whose own
+ids say it is another than the one asked for isn't listed at all (this record's last section).
 
 **Listed for a person to look at, and said to be no match.** The page shows these works below the
 matches, under a line of their own, each with "Title contains “rambo” — not a match" or "A file path
@@ -563,3 +564,42 @@ beside what the title was") the Details dialog. A season marker with an unknown 
 "з хх", "of XX" — is now taken with the marker, so a Ukrainian-only show's description ("Розслідування
 з Андрієм Данілевичем (Сезон 1, серії 1-25 з ?) (2026)") reads its name without a stray "("
 (`ReleaseWorkClaimsTvTests`).
+
+## A search by id lists no other work by its words (added 0.5.1)
+
+**What went wrong (Vasyl's report of 2026-12-28).** A recommendation's **Releases** for "The Kid" (1921)
+searches by the title, the year and TMDb id 10098. The library doesn't hold the film, and **In your
+library** listed "Butch Cassidy and the Sundance Kid" (1969) under it: its title holds "the" and "kid".
+The card said it was no match and flagged **Conflicting TMDb ids**, so the app knew it was another film
+and showed it all the same.
+
+**A work holding the words isn't listed when its own ids say it is another: it holds an id in a registry
+the search gives one of, and none it holds is one the search gives (`WorkMatching.IsAnotherWork`).** It
+isn't counted among the "more works" either. The words section above listed it with the conflict flagged;
+that sentence now holds only for ids the work's own sources disagree on.
+
+- **Without an id nothing changes.** "rambo" typed in the header still lists the five Rambo films, and a
+  work holding no id in the registry asked for is still listed: a copy the media server couldn't identify
+  may be the very film.
+- **A match keeps its conflict.** A work found by its title, or its title and year, is still listed with
+  the ids that disagree: a source can give the right film a wrong id, and the exact title says so. Words
+  held say nothing of the kind.
+- **TMDb is one registry here, films and shows alike**, so a film's id leaves out a show holding a TMDb TV
+  id. When the two numbers are equal the work stays: the page has one **TMDb id** field, and a person can
+  type a show's number into it.
+- **A series answers by its own ids**, whichever of its episodes holds the words.
+
+A release is matched against the works the search lists, as before, so in a search by id a release of
+another film the library holds no longer says **In your library**; the same search without the id does.
+
+| Rejected option | Why not |
+| --- | --- |
+| List no work by words when the search gives an id | Hides the unidentified copy, the one case where the words help |
+| Hide it on the page only | The MCP tool and the count of unlisted works would still name it |
+| Leave out works of another year too | A media server's year is off by one often enough, and a work without ids has little else to be known by |
+
+`WorkMatchingTests.IsAnotherWork_when_a_registry_asked_for_holds_only_other_ids` pins the rule;
+`SearchesLibraryMatchingHttpTests.Create_and_get_leave_out_a_work_holding_the_words_when_its_ids_say_it_is_another`,
+`SearchesLibraryMatchingHttpTests.Create_does_not_count_the_works_holding_the_words_that_their_ids_say_are_others`
+and `SearchesTvLibraryHttpTests.Create_by_an_id_leaves_out_a_series_of_other_ids_whose_episode_holds_the_words`
+pin it over HTTP.

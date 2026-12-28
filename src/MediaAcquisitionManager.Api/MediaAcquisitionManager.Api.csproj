@@ -20,6 +20,13 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
   </ItemGroup>
 
+  <!-- Pinned exactly, for a security fix alone: nothing here uses it directly. JwtBearer, up to 10.0.16 at least, brings
+       Microsoft.IdentityModel.* 8.19.2, which asks for 10.0.2, and 10.0.0 to 10.0.15 have CVE-2026-128145
+       (GHSA-jhxf-6qff-p2jg). Remove it once JwtBearer brings 10.0.16 or later by itself. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
   <!-- Pinned exactly. MAM-45 — the MCP endpoint (/mcp) for AI assistants: 2.x, as 1.4.1 is the last 1.x and gets
        critical fixes only; 2.x speaks both the initialize handshake Claude Code and mcp-remote use (2025-11-25) and
        the 2026-07-28 revision. Its Microsoft.Extensions.* dependencies are below the 10.0.12 pins, so nothing is

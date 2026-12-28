@@ -570,7 +570,8 @@ public sealed class WorkMatchingTests
     {
         //Arrange
         // MAM-12 — the search asked for an IMDb id the work doesn't hold, and two sources gave it two TMDb
-        // ids: listed by its words all the same, with both disagreements, and no id matched.
+        // ids: it holds the words all the same, with both disagreements, and no id matched. Whether it is
+        // listed is IsAnotherWork's to say.
         var claim = new WorkClaim(["Rambo"], null, [Imdb("tt0095956")]);
         ReportedTitle[] titles = [new("Rambo III", MediaTitleKind.Original, 1988)];
 
@@ -596,6 +597,42 @@ public sealed class WorkMatchingTests
         //Assert
         Assert.Null(match);
     }
+
+    // The search page's listing by words (ADR 0012): what the ids say of a work holding the words sought.
+    public static TheoryData<string, MediaIdentifier[], MediaIdentifier[], bool> IdsOfAWorkHoldingTheWords => new()
+    {
+        { "another TMDb id: another film", [Tmdb("10098")], [Tmdb("642")], true },
+        { "another TMDb id, and an IMDb id nobody asked for", [Tmdb("10098")], [Imdb("tt0064115"), Tmdb("642")], true },
+        { "two TMDb ids, neither asked for", [Tmdb("10098")], [Tmdb("642"), Tmdb("643")], true },
+        { "a show's TMDb id for a film's", [Tmdb("10098")], [TmdbTv("73586")], true },
+        { "another id in both registries", [Imdb("tt0012349"), Tmdb("10098")], [Imdb("tt0064115"), Tmdb("642")], true },
+        { "no id asked for", [], [Tmdb("642")], false },
+        { "no id held", [Tmdb("10098")], [], false },
+        { "no registry in common", [Tmdb("10098")], [Imdb("tt0064115")], false },
+        { "a blank id names nothing", [Tmdb("10098")], [Tmdb(" ")], false },
+        { "the id asked for beside another source's", [Tmdb("10098")], [Tmdb("642"), Tmdb("10098")], false },
+        { "the id asked for, in another letter case", [Imdb(" TT0012349 ")], [Imdb("tt0012349")], false },
+        { "one registry agrees, the other doesn't", [Imdb("tt0012349"), Tmdb("10098")], [Imdb("tt0012349"), Tmdb("642")], false },
+        // The search has one TMDb field, and a person can type a show's number into it.
+        { "a show's number typed as the TMDb id", [Tmdb("73586")], [TmdbTv("73586")], false },
+    };
+
+    [Theory]
+    [MemberData(nameof(IdsOfAWorkHoldingTheWords))]
+    public void IsAnotherWork_when_a_registry_asked_for_holds_only_other_ids(
+        string because, MediaIdentifier[] claimed, MediaIdentifier[] held, bool expected)
+    {
+        //Arrange
+        var claim = new WorkClaim(["The Kid"], ClaimedYears.Exactly(1921), claimed);
+
+        //Act
+        var isAnother = WorkMatching.IsAnotherWork(claim, held);
+
+        //Assert
+        Assert.True(expected == isAnother, because);
+    }
+
+    private static MediaIdentifier TmdbTv(string value) => new(MediaIdentifierScheme.TmdbTv, value);
 
     private static MediaIdentifier Imdb(string value) => new(MediaIdentifierScheme.Imdb, value);
 
