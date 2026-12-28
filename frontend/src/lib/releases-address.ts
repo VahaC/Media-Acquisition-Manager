@@ -2,7 +2,7 @@ import type { Recommendation } from './types'
 
 // The Recommendations page's address while a recommendation's Releases dialog is open: the list's own
 // (`?tab=`, `&sort=`) and beside it the search the dialog shows, in the Search page's parameters —
-// `q` and `tmdbId` until the search is made, then its `id`. So F5 brings the dialog back, and Back
+// `q` and `tmdbId` (a show's: `tmdbTvId`) until the search is made, then its `id`. So F5 brings the dialog back, and Back
 // closes it.
 
 /** What the dialog keeps in the history entries it is open in. */
@@ -18,16 +18,17 @@ export function asksForReleases(params: URLSearchParams): boolean {
 
 /**
  * Where a card's Releases leads: the list's address with a search for `item` — a bracketed year ending
- * its text is the year, and a film is narrowed by its TMDb id. URLSearchParams encodes the text, so a
- * `&` or a `#` in a title stays part of it.
+ * its text is the year, and its TMDb id says which work it is, so the dialog lists its releases alone. A
+ * show's id goes under a name of its own: TMDb numbers shows apart from films. URLSearchParams encodes
+ * the text, so a `&` or a `#` in a title stays part of it.
  */
 export function releasesLink(
   params: URLSearchParams,
-  item: Pick<Recommendation, 'searchText' | 'searchTmdbId'>,
+  item: Pick<Recommendation, 'kind' | 'catalogId' | 'searchText'>,
 ): { to: { search: string }; state: ReleasesEntryState } {
   const next = withoutReleases(params)
   next.set('q', item.searchText)
-  if (item.searchTmdbId !== null) next.set('tmdbId', item.searchTmdbId)
+  next.set(item.kind === 'Series' ? 'tmdbTvId' : 'tmdbId', item.catalogId)
   return { to: { search: `?${next}` }, state: { releasesSteps: 1 } }
 }
 
@@ -41,7 +42,7 @@ export function withReleasesSearch(params: URLSearchParams, id: string): URLSear
 /** The list's own address, the dialog closed. */
 export function withoutReleases(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)
-  for (const key of ['q', 'tmdbId', 'id']) next.delete(key)
+  for (const key of ['q', 'tmdbId', 'tmdbTvId', 'id']) next.delete(key)
   return next
 }
 

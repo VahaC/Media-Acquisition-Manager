@@ -350,6 +350,40 @@ public sealed class SearchReleaseListRulesTests
         Assert.Null(filter);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData(" True ", true)]
+    public void ValidateOtherWorks_reads_a_flag_and_a_blank_one_as_false(string? text, bool expected)
+    {
+        //Arrange
+
+        //Act
+        var error = SearchReleaseListRules.ValidateOtherWorks(text, out var otherWorks);
+
+        //Assert
+        Assert.Null(error);
+        Assert.Equal(expected, otherWorks);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("1")]
+    public void ValidateOtherWorks_refuses_what_is_neither_true_nor_false(string text)
+    {
+        //Arrange
+
+        //Act
+        var error = SearchReleaseListRules.ValidateOtherWorks(text, out var otherWorks);
+
+        //Assert
+        Assert.Equal($"“{text}” is neither true nor false.", TestTexts.En(error));
+        Assert.False(otherWorks);
+    }
+
     [Fact]
     public void Validate_repeats_at_most_thirty_two_characters_of_a_wrong_value()
     {

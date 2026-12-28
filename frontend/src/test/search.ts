@@ -55,6 +55,7 @@ export function searchOf(changes: Partial<SearchResponse>): SearchResponse {
     year: 1986,
     imdbId: 'tt0090605',
     tmdbId: null,
+    tmdbTvId: null,
     season: null,
     createdUtc: '2026-10-01T09:00:00Z',
     library: [aliensMatch],
@@ -137,8 +138,8 @@ export const continentalMatch: LibraryMatch = {
 }
 
 /** The page the server answers `query` with, out of `total` releases. */
-export function releasesPage(query: SearchReleasesQuery, items: SearchRelease[], total = items.length): SearchReleaseList {
-  return { items, totalCount: total, page: query.page, pageSize: query.pageSize }
+export function releasesPage(query: SearchReleasesQuery, items: SearchRelease[], total = items.length, otherWorksCount = 0): SearchReleaseList {
+  return { items, totalCount: total, page: query.page, pageSize: query.pageSize, otherWorksCount }
 }
 
 // MAM-12 — a search for "rambo" (no year, no id), as a library of the Rambo films answers it: Рембо

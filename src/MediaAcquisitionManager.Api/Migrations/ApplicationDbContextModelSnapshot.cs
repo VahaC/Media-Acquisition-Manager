@@ -15,7 +15,7 @@ namespace MediaAcquisitionManager.Api.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
 
             modelBuilder.Entity("MediaAcquisitionManager.Core.Entities.AllowedRootEntity", b =>
                 {
@@ -3141,6 +3141,10 @@ namespace MediaAcquisitionManager.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TmdbId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TmdbTvId")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 

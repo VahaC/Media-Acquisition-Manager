@@ -25,7 +25,7 @@ describe('releases-address', () => {
     const params = new URLSearchParams('tab=Movies&sort=Rating')
 
     // Act
-    const { to, state } = releasesLink(params, { searchText: 'Fast & Furious #9 (2021)', searchTmdbId: '385128' })
+    const { to, state } = releasesLink(params, { kind: 'Movie', catalogId: '385128', searchText: 'Fast & Furious #9 (2021)' })
 
     // Assert
     expect([...new URLSearchParams(to.search)]).toEqual([
@@ -36,18 +36,19 @@ describe('releases-address', () => {
 
   it('drops the search of a dialog already in the address from the next link', () => {
     // Arrange
-    const params = new URLSearchParams(`tab=Series&id=${searchId}&tmdbId=348`)
+    const params = new URLSearchParams(`tab=Series&id=${searchId}&tmdbId=348&tmdbTvId=1396`)
 
     // Act
-    const { to } = releasesLink(params, { searchText: 'Yellowstone (2018)', searchTmdbId: null })
+    const { to } = releasesLink(params, { kind: 'Series', catalogId: '73586', searchText: 'Yellowstone (2018)' })
 
     // Assert
-    expect([...new URLSearchParams(to.search)]).toEqual([['tab', 'Series'], ['q', 'Yellowstone (2018)']])
+    // A show's id under a name of its own: 73586 is another work among TMDb's films.
+    expect([...new URLSearchParams(to.search)]).toEqual([['tab', 'Series'], ['q', 'Yellowstone (2018)'], ['tmdbTvId', '73586']])
   })
 
   it('puts the search made in place of its text, and takes it out again, leaving the list\'s parameters and its argument', () => {
     // Arrange
-    const params = new URLSearchParams('tab=Movies&q=Alien&tmdbId=348')
+    const params = new URLSearchParams('tab=Movies&q=Alien&tmdbId=348&tmdbTvId=1396')
 
     // Act
     const made = withReleasesSearch(params, searchId)
@@ -56,7 +57,7 @@ describe('releases-address', () => {
     // Assert
     expect(made.toString()).toBe(`tab=Movies&id=${searchId}`)
     expect(closed.toString()).toBe('tab=Movies')
-    expect(params.toString()).toBe('tab=Movies&q=Alien&tmdbId=348')
+    expect(params.toString()).toBe('tab=Movies&q=Alien&tmdbId=348&tmdbTvId=1396')
   })
 
   it.each([

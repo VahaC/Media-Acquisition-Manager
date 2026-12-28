@@ -82,6 +82,10 @@ public sealed class ReleaseWorkClaimsTests
         { "Rambo [Theatrical Cut] / Рембо IV (2008)", ["Rambo", "Рембо IV"], 2008 },
         // Every tag that ends it, with what stands between them.
         { "Rambo: Last Blood [Extended Cut] - [Remastered] (2019)", ["Rambo: Last Blood"], 2019 },
+        // The one tag in round brackets: Toloka's word for a mini-series, in either language.
+        { "Планета Земля (міні серіал) / Planet Earth (Mini Series) (2006) BDRip 720p", ["Планета Земля", "Planet Earth"], 2006 },
+        { "Чорнобиль (Міні-серіал) / Chernobyl (Mini-Series) (2019) BDRip", ["Чорнобиль", "Chernobyl"], 2019 },
+        { "Planet Earth (Mini Series) and After (2006)", ["Planet Earth (Mini Series) and After"], 2006 },
         // A scene name's title the same.
         { "Rambo.Last.Blood.[Extended.Cut].2019.1080p", ["Rambo Last Blood"], 2019 },
         // A title that opens with or holds square brackets keeps them, and so does one that is nothing else.

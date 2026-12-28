@@ -947,6 +947,68 @@ describe('SearchPage', () => {
     expect(screen.queryByText('No release matches these filters.')).not.toBeInTheDocument()
   })
 
+  it('counts the releases of other works above the list, and shows and hides them, from page 1 each time', async () => {
+    // Arrange
+    vi.mocked(searchApi.releases).mockImplementation(async (_, query) =>
+      query.otherWorks ? releasesPage(query, [otherUhd, tolokaRemux], 23, 21) : releasesPage(query, [tolokaRemux], 2, 21))
+    const { user } = openStored()
+    await screen.findByText('21 releases are hidden: their title or year doesn\'t match.')
+    expect(releaseTitles()).toEqual([tolokaRemux.title])
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Show them' }))
+
+    // Assert
+    expect(await screen.findByText('21 releases here don\'t match by title or year.')).toBeInTheDocument()
+    expect(releaseTitles()).toEqual([otherUhd.title, tolokaRemux.title])
+    expect(lastQuery()).toEqual({ ...firstQuery, otherWorks: true })
+    await user.click(screen.getByRole('button', { name: 'Hide them' }))
+    expect(await screen.findByText('21 releases are hidden: their title or year doesn\'t match.')).toBeInTheDocument()
+    expect(releaseTitles()).toEqual([tolokaRemux.title])
+  })
+
+  it('says no release matches the title and year when every one found is of another work', async () => {
+    // Arrange
+    vi.mocked(searchApi.releases).mockImplementation(async (_, query) => releasesPage(query, [], 0, 22))
+
+    // Act
+    openStored()
+
+    // Assert
+    expect(await screen.findByText('No release found matches this title and year.')).toBeInTheDocument()
+    expect(screen.getByText('22 releases are hidden: their title or year doesn\'t match.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show them' })).toBeInTheDocument()
+    expect(screen.queryByText('No source listed a release for this search.')).not.toBeInTheDocument()
+  })
+
+  it('says nothing of other works when the list leaves none out', async () => {
+    // Arrange
+    openStored()
+
+    // Act
+    await screen.findByRole('heading', { level: 3, name: tolokaRemux.title })
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Show them' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['keeps', '', { tmdbTvId: '73586' }],
+    ['drops', '275', { tmdbId: '275' }],
+  ])('%s the show\'s id of a search narrowed with the TMDb id field holding "%s"', async (_, typed, expected) => {
+    // Arrange
+    vi.mocked(searchApi.get).mockResolvedValue(searchOf({ text: 'Yellowstone', year: 2018, imdbId: null, tmdbTvId: '73586' }))
+    const { user } = openStored()
+    const field = await screen.findByRole('textbox', { name: 'TMDb id (optional)' })
+    if (typed) await user.type(field, typed)
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    // Assert
+    expect(searchApi.create).toHaveBeenCalledExactlyOnceWith({ text: 'Yellowstone', year: '2018', ...expected })
+  })
+
   it('pages through the releases on the server and keeps the page size on this device', async () => {
     // Arrange
     vi.mocked(searchApi.releases).mockImplementation(async (_, query) =>

@@ -277,7 +277,7 @@ ending a title is its year — and a tag after it, "[IMAX Edition]", was never p
 "[REC] 2 (2009)" is "[REC] 2", and "[2014] Interstellar (2014)" is still "[2014] Interstellar". A
 group that is all that is left stays: "[REC] (2007)" is "[REC]", and "[REC] [Extended Cut] (2007)"
 is "[REC]". Round brackets hold titles, "Birdman or (The Unexpected Virtue of Ignorance)", and are
-never dropped. The Decision's "each trimmed of `-–—:|,.`" now reads "each trimmed of `-–—:|,.` and of
+never dropped, but for "(Mini Series)" (0.5.1, the last section). The Decision's "each trimmed of `-–—:|,.`" now reads "each trimmed of `-–—:|,.` and of
 the square-bracketed tags that end it". Matching is unchanged: only the titles it is given are.
 
 | Rejected option | Why not |
@@ -603,3 +603,60 @@ another film the library holds no longer says **In your library**; the same sear
 `SearchesLibraryMatchingHttpTests.Create_does_not_count_the_works_holding_the_words_that_their_ids_say_are_others`
 and `SearchesTvLibraryHttpTests.Create_by_an_id_leaves_out_a_series_of_other_ids_whose_episode_holds_the_words`
 pin it over HTTP.
+
+## A search by id lists that work's releases (added 0.5.1)
+
+**What went wrong (Vasyl's second report of 2026-12-28).** With the library's side right, the dialog still
+opened on other films. Toloka finds the text anywhere in a name, so "The Kid" (1921, TMDb 10098) brought 22
+releases: "Ghost in the Shell / Koukaku **Kid**outai" twice, "Billy the Kid", and the film's own only sixth, as
+the list goes by seeders. A card's own count was never loose: ADR 0024 counts by an id or by title and year. The
+list the card opens didn't ask the same question.
+
+**A search that gives an id names one work, and its release list is that work's (`NamedWork.IsReleasedAs`).**
+The work is what the search says — its text, year and ids — and what the catalog knows of that id: its titles,
+its year and its other ids. So "Малюк (1921)", a Ukrainian-only release, is found to be the film although the
+search says "The Kid". A release stays in the list when one of these holds:
+
+- **It matches the library's own copy of the work**, by an id or by title and year.
+- **It is the work by an id, or by title and year**, from what its title or its description claims: the card's
+  rule, through the same code (`ReleaseWorkMatching.EvidenceOf`).
+- **It has the title and no year tells it apart**: the release names none, as "Yellowstone.S05E01.1080p"
+  doesn't, or the work's is unknown. The card leaves these out, as its count is a claim; a person reading the
+  list sees the name and judges it.
+
+**Kinds stay apart one way only.** A film's list holds no TV release (ADR 0020). A show's holds a release filed
+as a movie when its title and year are the show's: Toloka files whole documentary series with no season in the
+name, and ADR 0020 reads those as films, a limit it names. On the live answers of 2026-12-28 the strict rule
+emptied "Human Planet" (2011), whose two releases are the whole series, and hid all five of "Planet Earth"
+(2006). Those five are named "Планета Земля (міні серіал) / Planet Earth (Mini Series)", so that one tag in round
+brackets, in either language, now ends a title as a square-bracketed one does. The cost: a film with a show's
+exact title and year would be in the show's list. The card's count is unchanged and still leaves these out.
+
+**The others are counted and one press away, never dropped in silence.** The list answers `otherWorksCount`,
+those the filters keep, and lists them with `otherWorks=true`, in the one order asked for. The page says how many
+are hidden above the list, with **Show them** and **Hide them**. A trilogy in one torrent, "Batman - The Dark
+Knight: Trilogy (2005/2008/2012)", is among the hidden ones: its name claims no single year. The MCP tools take
+and answer the same two.
+
+**A recommended series names itself.** Its card searched by the title alone, since the search took a film's id
+only. The search now takes a show's, `tmdbTvId`, in a field of its own, because TMDb numbers shows apart from
+films (ADR 0017), and stores it with the search. The page has no field for it: it comes with the recommendation
+and stays with its search until another id is typed.
+
+**A search without an id is unchanged.** Typed words may mean any work, and everything found is listed.
+
+| Rejected option | Why not |
+| --- | --- |
+| List the work's releases first and the others below | Fifteen of the 22 would still be other films, and the list would no longer be in the one order asked for |
+| Drop the others without a word | A release named unusually would be gone, with nothing to say so |
+| Hide by title and year without an id too | "Rambo" typed in the header means all five films; only an id says which one work is meant |
+| Filter in the browser | Pages, counts and MCP come from the server, which has every release of the search |
+| Send the id to the tracker | Toloka lists no ids (Context), so it has none to look up |
+
+`SearchReleasesOfOneWorkHttpTests` pins the rule over HTTP, among them
+`Releases_of_a_search_by_a_films_id_lists_that_films_releases_alone_and_counts_the_others`,
+`Releases_of_a_shows_search_keep_those_that_name_no_season_or_no_year` and
+`Releases_of_a_films_search_leave_out_a_show_of_its_title_and_year`; `ReleaseWorkMatchingTests` the evidence it
+shares with the card; `ReleaseWorkClaimsTests` the mini-series tag;
+`McpReleaseToolsHttpTests.SearchReleases_by_an_id_lists_that_works_releases_and_counts_the_others_which_it_lists_when_asked`
+the tools; and `SearchPage.test.tsx` and `RecommendationsPage.releases.test.tsx` the page.

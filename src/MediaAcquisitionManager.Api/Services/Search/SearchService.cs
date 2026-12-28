@@ -2,10 +2,13 @@ using MediaAcquisitionManager.Api.Auth;
 using MediaAcquisitionManager.Api.Contracts;
 using MediaAcquisitionManager.Api.Mapping;
 using MediaAcquisitionManager.Api.Services.Releases;
+using MediaAcquisitionManager.Core.Abstractions.Media;
+using MediaAcquisitionManager.Core.Abstractions.Metadata;
 using MediaAcquisitionManager.Core.Entities;
 using MediaAcquisitionManager.Core.Enums;
 using MediaAcquisitionManager.Core.Matching;
 using MediaAcquisitionManager.Core.Paging;
+using MediaAcquisitionManager.Core.Recommendations;
 using MediaAcquisitionManager.Core.Search;
 using MediaAcquisitionManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -33,11 +36,12 @@ public sealed class SearchService(
         string? year,
         string? imdbId,
         string? tmdbId,
+        string? tmdbTvId,
         string? season,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
     {
-        if (ReleaseSearchTerms.Read(text, year, imdbId, tmdbId, season, out var terms) is { } error)
+        if (ReleaseSearchTerms.Read(text, year, imdbId, tmdbId, tmdbTvId, season, out var terms) is { } error)
             return SearchCreateResult.Invalid(error);
 
         // Read before the two sides start: from then on the sources' read of their rows is this context's
@@ -59,6 +63,7 @@ public sealed class SearchService(
             Year = terms.Year,
             ImdbId = terms.ImdbId,
             TmdbId = terms.TmdbId,
+            TmdbTvId = terms.TmdbTvId,
             Season = terms.Season,
         };
         await store.StoreAsync(await outcomes, search, cancellationToken);
@@ -88,6 +93,7 @@ public sealed class SearchService(
         string? minSizeBytes,
         string? maxSizeBytes,
         string? sort,
+        string? otherWorks,
         int page,
         int pageSize,
         Guid callerUserId,
@@ -100,6 +106,8 @@ public sealed class SearchService(
             return SearchReleaseListResult.Invalid(pagingError);
         if (SearchReleaseListRules.Validate(source, kind, language, quality, minSizeBytes, maxSizeBytes, sort, out var filter) is { } filterError)
             return SearchReleaseListResult.Invalid(filterError);
+        if (SearchReleaseListRules.ValidateOtherWorks(otherWorks, out var withOtherWorks) is { } otherWorksError)
+            return SearchReleaseListResult.Invalid(otherWorksError);
 
         var rows = await (
                 from release in db.Releases.AsNoTracking()
@@ -111,15 +119,20 @@ public sealed class SearchService(
         // by their words included, each matched on the release's own evidence. Only their titles and ids are
         // read here, so nothing of the owner's is at stake.
         var works = await matches.ReadWorksAsync(search, forOwner: false, cancellationToken);
+        var named = await ReadNamedWorkAsync(search, works.Works, cancellationToken);
 
         // In memory, on the server: what a release claims is read from its title on every read (MAM-10,
         // specification §3.1), so it can't be filtered or sorted in SQL; and a search holds at most 100
         // releases per source and family — movies, TV (ReleaseSearchPlanning.MaximumResults, MAM-32). The
         // browser still gets one page.
-        var listed = Ordered(
-                rows.Select(row => matches.Match(row.Release, row.SourcePosition, row.SourceName, works)).Where(release => Keeps(filter!, release)),
-                filter!.Sort)
+        var kept = rows
+            .Select(row => matches.Match(row.Release, row.SourcePosition, row.SourceName, works))
+            .Where(release => Keeps(filter!, release))
             .ToList();
+        // A tracker's text search is loose: asked for "The Kid", Toloka answers "Koukaku Kidoutai" too. A search
+        // that names its work lists that work's releases, and says how many it leaves out, never in silence.
+        var ofNamed = named is null ? kept : kept.Where(named.IsReleasedAs).ToList();
+        var listed = Ordered(withOtherWorks ? kept : ofNamed, filter!.Sort).ToList();
 
         // Past the last page there is nothing to read; and a page far enough out would overflow the offset
         // as an int (the LibraryService guard).
@@ -127,7 +140,7 @@ public sealed class SearchService(
         IReadOnlyList<SearchReleaseDto> items = offset >= listed.Count
             ? []
             : [.. listed.Skip((int)offset).Take(pageSize).Select(mapper.ToDto)];
-        return SearchReleaseListResult.Listed(new SearchReleaseListResponse(items, listed.Count, page, pageSize));
+        return SearchReleaseListResult.Listed(new SearchReleaseListResponse(items, listed.Count, page, pageSize, kept.Count - ofNamed.Count));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────────
@@ -139,6 +152,40 @@ public sealed class SearchService(
     /// </summary>
     private Task<SearchEntity?> FindAsync(Guid id, Guid callerUserId, CancellationToken cancellationToken) =>
         CallerSearches.Of(db, callerUserId, time).FirstOrDefaultAsync(search => search.Id == id, cancellationToken);
+
+    /// <summary>
+    /// The one work <paramref name="search"/> names by an id, as its releases are matched against it: the titles, the
+    /// year and the ids the catalog knows it by, when it does, beside what was typed — a recommendation's card counts
+    /// its releases by the same ones. <c>null</c> for a search that gives no id.
+    /// </summary>
+    private async Task<NamedWork?> ReadNamedWorkAsync(
+        SearchEntity search, IReadOnlyList<LibraryWorkMatch> inLibrary, CancellationToken cancellationToken)
+    {
+        var identifiers = ReleaseSearchTerms.IdentifiersOf(search.ImdbId, search.TmdbId, search.TmdbTvId);
+        if (identifiers.Count == 0)
+            return null;
+
+        var catalog = db.CatalogWorks.AsNoTracking();
+        var known = search switch
+        {
+            { TmdbTvId: { } showId } => catalog.Where(work => work.Kind == MediaWorkKind.Series && work.CatalogId == showId),
+            { TmdbId: { } filmId } => catalog.Where(work => work.Kind == MediaWorkKind.Movie && work.CatalogId == filmId),
+            _ => catalog.Where(work => work.ImdbId == search.ImdbId),
+        };
+        var found = await known.OrderBy(work => work.Id).FirstOrDefaultAsync(cancellationToken);
+        var year = search.Year ?? found?.ReleaseDate?.Year;
+        var typed = new ReportedTitle(search.Text, MediaTitleKind.Display, year);
+        var held = inLibrary.Where(work => work.Match.Evidence == MatchEvidence.Identifier).Select(work => work.Work.Id).ToHashSet();
+        // Without the catalog's word a TMDb id typed into the page's one field may be a show's as well as a film's
+        // (WorkMatching.IsAnotherWork), and an IMDb id is either's.
+        return found is null
+            ? new NamedWork(search.TmdbTvId is null ? null : MediaWorkKind.Series, [typed], identifiers, held)
+            : new NamedWork(
+                found.Kind,
+                [typed, .. RecommendedWorkTerms.TitlesOf(found.Title, found.OriginalTitle, found.ReleaseDate?.Year)],
+                [.. identifiers, .. RecommendedWorkTerms.IdentifiersOf(found.Kind, found.CatalogId, found.ImdbId)],
+                held);
+    }
 
     /// <summary>
     /// The library's side on a scope, and so a DbContext, of its own — the one way to read the library

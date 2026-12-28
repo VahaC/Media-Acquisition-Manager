@@ -78,7 +78,14 @@
     "none": "No source listed a release for this search.",
     "noSources": "No release source was searched: none is switched on. The owner adds one under Integrations.",
     "noMatch": "No release matches these filters.",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "noneOfWork": "No release found matches this title and year.",
+    "otherWorksHidden_one": "{{value}} release is hidden: its title or year doesn't match.",
+    "otherWorksHidden_other": "{{value}} releases are hidden: their title or year doesn't match.",
+    "otherWorksListed_one": "{{value}} release here doesn't match by title or year.",
+    "otherWorksListed_other": "{{value}} releases here don't match by title or year.",
+    "showOtherWorks": "Show them",
+    "hideOtherWorks": "Hide them"
   },
   "sources": {
     "label": "Release sources",

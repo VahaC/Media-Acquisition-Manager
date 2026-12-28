@@ -131,8 +131,10 @@ of it is under way; a failed job changes nothing. All of it is read on every req
 **Never sent.** No endpoint, run or loop of MAM-33 writes a download job, adds to a client or
 follows a work. A card's **Releases** opens the Search page's search (`SearchView`) in a dialog over
 the whole screen (Vasyl, 2026-12-28; the Search page itself before), at the list's own address with
-`&q=<title> (<year>)&tmdbId=<id>` beside its tab and order, then the search's `&id=` — the film's
-TMDb id only, since the search takes a film's. The address, not the page's memory, opens it, so F5
+`&q=<title> (<year>)&tmdbId=<id>` beside its tab and order, `&tmdbTvId=<id>` for a series, then the search's
+`&id=`. The id says which work it is, so the dialog lists that work's releases and says how many others the
+sources answered ([ADR 0012](0012-a-search-or-a-release-matches-a-library-work-by-identifier-then-title-and-year-then-title-alone-and-every-match-is-listed.md)'s
+last section, 0.5.1; before it a series was searched by its title alone). The address, not the page's memory, opens it, so F5
 keeps it and Back closes it, and the list stays mounted under it with its filters, page and scroll,
 which going to another page lost. The person picks a release there, sends it
 through the Download dialog (MAM-13, the destination its tracker section is mapped to, ADR 0020) and

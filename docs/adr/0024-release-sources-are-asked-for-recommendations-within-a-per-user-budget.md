@@ -187,7 +187,10 @@ source added later is searched for a work only when the work is next due.
 The budget limits only what the app asks by itself: a person's own search on the Search page counts
 against nothing and is never refused for it. A work found is not downloaded, picked or queued: the
 card says what the sources have, and **Releases** opens a person's own search for it
-([ADR 0023](0023-a-recommendation-only-proposes-explains-every-reason-and-never-sends.md)).
+([ADR 0023](0023-a-recommendation-only-proposes-explains-every-reason-and-never-sends.md)). Since 0.5.1 that
+search lists by the card's own rule and a little more
+([ADR 0012](0012-a-search-or-a-release-matches-a-library-work-by-identifier-then-title-and-year-then-title-alone-and-every-match-is-listed.md)'s
+last section), so it can hold more releases than the card counted, such as a whole series named without a season.
 
 ## The catalog's title in its language (added 0.5.0, MAM-46)
 

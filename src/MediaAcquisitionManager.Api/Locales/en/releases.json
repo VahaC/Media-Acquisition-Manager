@@ -16,7 +16,8 @@
     "resolution-invalid": "“{{value}}” is not a resolution. Use one such as 1080, or unknown.",
     "size-invalid": "“{{value}}” is not a size in bytes.",
     "size-range": "The smallest size can't be larger than the largest.",
-    "sort-unknown": "“{{value}}” is not a sort order. Use seeders, largest, smallest, newest or quality."
+    "sort-unknown": "“{{value}}” is not a sort order. Use seeders, largest, smallest, newest or quality.",
+    "other-works-invalid": "“{{value}}” is neither true nor false."
   },
   "source": {
     "type-unavailable": "This version of the app can't search releases through “{{type}}”.",

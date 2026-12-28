@@ -40,6 +40,11 @@ public class SearchEntity : AuditableEntity
     [MaxLength(64)]
     public string? TmdbId { get; set; }
 
+    /// <summary>The TMDb id of the show asked for (<c>73586</c>), which TMDb numbers apart from films (ADR 0017): a
+    /// recommended series' search gives it; <c>null</c> when none was.</summary>
+    [MaxLength(64)]
+    public string? TmdbTvId { get; set; }
+
     /// <summary>The season asked for (MAM-32): then the sources are asked for that season of a show only,
     /// and for no movie. <c>null</c> when none was.</summary>
     public int? Season { get; set; }

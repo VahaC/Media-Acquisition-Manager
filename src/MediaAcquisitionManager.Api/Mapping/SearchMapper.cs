@@ -32,6 +32,7 @@ public sealed class SearchMapper(ILibraryMapper libraryMapper, IReleaseSearchMap
             search.Year,
             search.ImdbId,
             search.TmdbId,
+            search.TmdbTvId,
             search.Season,
             search.CreatedUtc,
             [.. library.Works.Select(ToDto)],

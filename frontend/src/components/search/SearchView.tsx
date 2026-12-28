@@ -51,7 +51,9 @@ const NO_FILTERS: ReleaseFilterValues = { source: '', kind: '', language: '', qu
 /** The release list's query without its paging: what a change of starts again at page 1. */
 type AppliedFilters = Omit<SearchReleasesQuery, 'page' | 'pageSize'>
 
-const FILTER_KEYS = ['source', 'kind', 'language', 'quality', 'minSizeBytes', 'maxSizeBytes', 'sort'] as const
+const FILTER_KEYS = ['source', 'kind', 'language', 'quality', 'minSizeBytes', 'maxSizeBytes'] as const
+/** What starts the list again at page 1: a filter, the order, and whether other works' releases are listed. */
+const LIST_KEYS = [...FILTER_KEYS, 'sort', 'otherWorks'] as const
 
 interface SearchViewProps {
   /**
@@ -99,10 +101,11 @@ export function SearchView({ onSearched }: SearchViewProps) {
   // MAM-16 — the line typed in the header. An address with an id is that search, whatever else it
   // holds.
   const line = addressId === '' ? (searchParams.get('q') ?? '').trim() : ''
-  // MAM-33 — a recommendation's Releases link adds a film's TMDb id beside the line, which
-  // narrows the search to that film. Read with the line only, and only when it is digits.
-  const askedTmdbId = line === '' ? null : parseTmdbId(searchParams.get('tmdbId'))
-  const asked = line === '' ? null : withTmdbId(parseSearchQuery(line), askedTmdbId)
+  // MAM-33 — a recommendation's Releases link adds the work's TMDb id beside the line, a film's or a
+  // show's, which narrows the search to that work. Read with the line only, and only when it is digits.
+  const askedTmdbId = parseTmdbId(searchParams.get('tmdbId'))
+  const askedTmdbTvId = parseTmdbId(searchParams.get('tmdbTvId'))
+  const asked = line === '' ? null : withTmdbIds(parseSearchQuery(line), askedTmdbId, askedTmdbTvId)
   const search = useSearch(id)
   const { data, error, isLoading } = search
   const load = useLoadRetry(search)
@@ -174,7 +177,7 @@ export function SearchView({ onSearched }: SearchViewProps) {
   // the answer that came meanwhile (it is in the cache); a page opened afresh knows of no search.
   const searchFromAddress = useEffectEvent((typed: string) => {
     const made = madeFromLine.current.get(entryKey)
-    if (made === undefined) void start(withTmdbId(parseSearchQuery(typed), askedTmdbId), true)
+    if (made === undefined) void start(withTmdbIds(parseSearchQuery(typed), askedTmdbId, askedTmdbTvId), true)
     else if (made !== null) onSearched(made, true)
   })
   useEffect(() => {
@@ -190,6 +193,9 @@ export function SearchView({ onSearched }: SearchViewProps) {
     event.preventDefault()
     if (text === null) return
     setCreateError(null)
+    // A show's id has no field: it came with the recommendation and stays with its search, unless
+    // another id is typed.
+    const tmdbId = shown.tmdbId.trim()
     void start(
       {
         text,
@@ -197,7 +203,8 @@ export function SearchView({ onSearched }: SearchViewProps) {
         year: shown.year.trim() || undefined,
         season: shown.season.trim() || undefined,
         imdbId: shown.imdbId.trim() || undefined,
-        tmdbId: shown.tmdbId.trim() || undefined,
+        tmdbId: tmdbId || undefined,
+        tmdbTvId: tmdbId === '' ? (data ? data.tmdbTvId : asked?.tmdbTvId) ?? undefined : undefined,
       },
       // A new entry, so Back returns to the search before this one; but a `?q=` the server refused
       // is replaced, so Back never returns to a line that has no search.
@@ -315,9 +322,9 @@ export function SearchView({ onSearched }: SearchViewProps) {
   )
 }
 
-/** MAM-33 — `request` narrowed by `tmdbId` when there is one; left out of the request otherwise. */
-function withTmdbId(request: SearchRequest, tmdbId: string | null): SearchRequest {
-  return tmdbId === null ? request : { ...request, tmdbId }
+/** MAM-33 — `request` narrowed by a film's or a show's TMDb id; one that is null is left out of it. */
+function withTmdbIds(request: SearchRequest, tmdbId: string | null, tmdbTvId: string | null): SearchRequest {
+  return { ...request, ...(tmdbId !== null && { tmdbId }), ...(tmdbTvId !== null && { tmdbTvId }) }
 }
 
 /** The search as the form shows it: every field as text, one the search didn't give left blank. */
@@ -422,11 +429,16 @@ function LibraryMatchItem({ match, searchText }: { match: LibraryMatch; searchTe
  * How each source answered, then the stored releases filtered, sorted and paged by the server. The
  * page remembers the filters it belongs to, so a change starts again at page 1 without an effect —
  * the idiom of LibraryPage.
+ *
+ * A search that names its work by an id, as every recommendation's does, lists that work's releases: a
+ * tracker's text search is loose, and Toloka answers "The Kid" with "Koukaku Kidoutai" too. The others
+ * are counted in a line above the list, which shows them and hides them again.
  */
 function ReleasesSection({ search }: { search: SearchResponse }) {
   const { t } = useTranslation(['search', 'common'])
   const titleId = useId()
   const [filters, setFilters] = useState(NO_FILTERS)
+  const [otherWorks, setOtherWorks] = useState(false)
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
   const [details, setDetails] = useState<SearchRelease | null>(null)
   // MAM-13 — the release being sent to a download client; its dialog is mounted only while it is set.
@@ -446,12 +458,13 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
     minSizeBytes: sizeBound(filters.minSize, debouncedMinSize),
     maxSizeBytes: sizeBound(filters.maxSize, debouncedMaxSize),
     sort: filters.sort,
+    otherWorks: otherWorks || undefined,
   }
   const [paging, setPaging] = useState({ filters: applied, page: 1 })
-  const onFilters = FILTER_KEYS.every((key) => paging.filters[key] === applied[key])
+  const onFilters = LIST_KEYS.every((key) => paging.filters[key] === applied[key])
   if (!onFilters) setPaging({ filters: applied, page: 1 })
   const page = onFilters ? paging.page : 1
-  const filtered = FILTER_KEYS.some((key) => key !== 'sort' && applied[key] !== undefined)
+  const filtered = FILTER_KEYS.some((key) => applied[key] !== undefined)
   const releases = useSearchReleases(search.id, { ...applied, page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = releases
   const load = useLoadRetry(releases)
@@ -485,6 +498,20 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
         <ReleaseFilters sources={search.sources} facets={search.facets} values={filters} onChange={setFilters} />
       )}
 
+      {data && data.otherWorksCount > 0 && (
+        <div className="search-other-works">
+          <p className="settings-muted">
+            {t(otherWorks ? 'releases.otherWorksListed' : 'releases.otherWorksHidden', {
+              count: data.otherWorksCount,
+              value: formatNumber(data.otherWorksCount),
+            })}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={() => setOtherWorks(!otherWorks)}>
+            {t(otherWorks ? 'releases.hideOtherWorks' : 'releases.showOtherWorks')}
+          </Button>
+        </div>
+      )}
+
       {/* The search expiring under a kept page is the same 404 as on its first load, with no Retry. */}
       {error && data && !isPlaceholderData && (isGone(error) ? (
         <Banner>{t('expired')}</Banner>
@@ -516,8 +543,11 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
           </Button>
         </div>
       ) : data && data.totalCount === 0 ? (
-        // Without a source the line above already says why there is nothing.
-        search.sources.length > 0 && <p className="settings-muted">{t('releases.none')}</p>
+        // Without a source the line above already says why there is nothing; with none but other works'
+        // releases, the line above says how many there are.
+        search.sources.length > 0 && (
+          <p className="settings-muted">{t(data.otherWorksCount > 0 ? 'releases.noneOfWork' : 'releases.none')}</p>
+        )
       ) : data ? (
         <>
           <ul className="search-releases">

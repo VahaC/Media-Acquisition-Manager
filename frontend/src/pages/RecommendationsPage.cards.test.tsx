@@ -181,7 +181,7 @@ describe('RecommendationsPage cards', () => {
 
   it.each([
     ['a film, narrowed by its TMDb id', guardians, { q: 'Guardians of the Galaxy Vol. 3 (2023)', tmdbId: '447365' }],
-    ['a show, by its title and year alone', yellowstone, { q: 'Yellowstone (2018)' }],
+    ['a show, narrowed by its own TMDb id', yellowstone, { q: 'Yellowstone (2018)', tmdbTvId: '73586' }],
   ])('links Releases to a search for %s, over the list it is in', async (_, item, search) => {
     // Arrange
     const path = '/recommendations?tab=Series&sort=Rating'

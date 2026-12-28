@@ -86,7 +86,7 @@ public sealed class ReleaseMatchReader(ApplicationDbContext db, ILibraryMatcher 
 
     /// <summary>The search as the library is matched for it: its text as the one title, its year, its ids.</summary>
     internal static WorkClaim QueryOf(SearchEntity search) =>
-        new([search.Text], ClaimedYears.Exactly(search.Year), ReleaseSearchTerms.IdentifiersOf(search.ImdbId, search.TmdbId));
+        new([search.Text], ClaimedYears.Exactly(search.Year), ReleaseSearchTerms.IdentifiersOf(search.ImdbId, search.TmdbId, search.TmdbTvId));
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────────
 

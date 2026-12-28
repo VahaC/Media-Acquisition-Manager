@@ -13,6 +13,7 @@ namespace MediaAcquisitionManager.Api.Contracts;
 /// <param name="Year">The year asked for; <c>null</c> when none was.</param>
 /// <param name="ImdbId">The IMDb id asked for, trimmed; <c>null</c> when none was.</param>
 /// <param name="TmdbId">The TMDb id asked for, trimmed; <c>null</c> when none was.</param>
+/// <param name="TmdbTvId">The show's TMDb id asked for, trimmed; <c>null</c> when none was.</param>
 /// <param name="Season">The season asked for (MAM-32); <c>null</c> when none was.</param>
 /// <param name="CreatedUtc">When the search was made; it is removed a day later.</param>
 /// <param name="Library">Every library work that matches, strongest evidence first; then, MAM-12, at most
@@ -30,6 +31,7 @@ public sealed record SearchResponse(
     int? Year,
     string? ImdbId,
     string? TmdbId,
+    string? TmdbTvId,
     int? Season,
     DateTime CreatedUtc,
     IReadOnlyList<LibraryMatchDto> Library,

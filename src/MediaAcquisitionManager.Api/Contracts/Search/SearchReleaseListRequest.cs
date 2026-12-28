@@ -17,6 +17,9 @@ namespace MediaAcquisitionManager.Api.Contracts;
 /// <param name="MaxSizeBytes">Only the releases the listing claims at most this many bytes for.</param>
 /// <param name="Sort"><c>seeders</c> (the default), <c>largest</c>, <c>smallest</c>, <c>newest</c> or
 /// <c>quality</c>, in any letter case.</param>
+/// <param name="OtherWorks"><c>true</c> to list beside the releases of the work the search names, by an id, those
+/// that aren't of it; blank or <c>false</c> leaves them out. A search that gives no id lists every release
+/// either way.</param>
 /// <param name="Page">Which page, counted from 1.</param>
 /// <param name="PageSize">Releases per page, 1 to 100; 25 unless asked otherwise.</param>
 public sealed record SearchReleaseListRequest(
@@ -27,5 +30,6 @@ public sealed record SearchReleaseListRequest(
     string? MinSizeBytes = null,
     string? MaxSizeBytes = null,
     string? Sort = null,
+    string? OtherWorks = null,
     int Page = 1,
     int PageSize = 25);

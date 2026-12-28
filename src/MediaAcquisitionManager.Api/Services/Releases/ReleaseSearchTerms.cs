@@ -15,20 +15,21 @@ namespace MediaAcquisitionManager.Api.Services.Releases;
 /// <param name="Year">The year; <c>null</c> when none was asked for.</param>
 /// <param name="ImdbId">The IMDb id as asked, trimmed; <c>null</c> when none was.</param>
 /// <param name="TmdbId">The TMDb id as asked, trimmed; <c>null</c> when none was.</param>
+/// <param name="TmdbTvId">The TMDb id of a show as asked, trimmed; <c>null</c> when none was.</param>
 /// <param name="Season">The season asked for (MAM-32); <c>null</c> when none was.</param>
-public sealed record ReleaseSearchTerms(string Text, int? Year, string? ImdbId, string? TmdbId, int? Season)
+public sealed record ReleaseSearchTerms(string Text, int? Year, string? ImdbId, string? TmdbId, string? TmdbTvId, int? Season)
 {
     /// <summary>The ids asked for, IMDb before TMDb: the planning sends the first id a source takes.</summary>
-    public IReadOnlyList<MediaIdentifier> Identifiers { get; } = IdentifiersOf(ImdbId, TmdbId);
+    public IReadOnlyList<MediaIdentifier> Identifiers { get; } = IdentifiersOf(ImdbId, TmdbId, TmdbTvId);
 
     /// <summary>
     /// The sentence saying what is wrong with the first value that is wrong — the title, then the year,
-    /// then the IMDb id, then the TMDb id, then (MAM-32) the season — or <c>null</c> with every value read
+    /// then the IMDb id, then the TMDb ids, a film's before a show's, then (MAM-32) the season — or <c>null</c> with every value read
     /// into <paramref name="terms"/> (<c>null</c> when there is a sentence). A blank year, id or season
     /// asks for none.
     /// </summary>
     public static Message? Read(
-        string? text, string? year, string? imdbId, string? tmdbId, string? season, out ReleaseSearchTerms? terms)
+        string? text, string? year, string? imdbId, string? tmdbId, string? tmdbTvId, string? season, out ReleaseSearchTerms? terms)
     {
         terms = null;
         if (ReleaseSearchRules.ValidateText(text) is { } textError)
@@ -39,22 +40,26 @@ public sealed record ReleaseSearchTerms(string Text, int? Year, string? ImdbId, 
             return imdbError;
         if (ReleaseSearchRules.ValidateTmdbId(tmdbId) is { } tmdbError)
             return tmdbError;
+        if (ReleaseSearchRules.ValidateTmdbId(tmdbTvId) is { } tmdbTvError)
+            return tmdbTvError;
         if (ReleaseSearchRules.ValidateSeason(season, out var searchSeason) is { } seasonError)
             return seasonError;
 
-        terms = new ReleaseSearchTerms(text!.Trim(), searchYear, Blank(imdbId), Blank(tmdbId), searchSeason);
+        terms = new ReleaseSearchTerms(text!.Trim(), searchYear, Blank(imdbId), Blank(tmdbId), Blank(tmdbTvId), searchSeason);
         return null;
     }
 
-    /// <summary>An IMDb and a TMDb id as a list, IMDb first, leaving out the one that is <c>null</c> — a
-    /// search's, whose TMDb id is a movie's (MAM-32).</summary>
-    public static IReadOnlyList<MediaIdentifier> IdentifiersOf(string? imdbId, string? tmdbId)
+    /// <summary>A search's ids as a list, IMDb first, leaving out those that are <c>null</c>: its TMDb id is a
+    /// movie's (MAM-32), its TMDb TV id a show's (ADR 0017).</summary>
+    public static IReadOnlyList<MediaIdentifier> IdentifiersOf(string? imdbId, string? tmdbId, string? tmdbTvId)
     {
         var identifiers = new List<MediaIdentifier>();
         if (imdbId is not null)
             identifiers.Add(new MediaIdentifier(MediaIdentifierScheme.Imdb, imdbId));
         if (tmdbId is not null)
             identifiers.Add(new MediaIdentifier(MediaIdentifierScheme.Tmdb, tmdbId));
+        if (tmdbTvId is not null)
+            identifiers.Add(new MediaIdentifier(MediaIdentifierScheme.TmdbTv, tmdbTvId));
         return identifiers;
     }
 

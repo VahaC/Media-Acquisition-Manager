@@ -18,7 +18,8 @@
     "resolution-invalid": "Значення «{{value}}» не є роздільною здатністю. Вкажіть роздільну здатність, наприклад 1080, або unknown.",
     "size-invalid": "Значення «{{value}}» не є розміром у байтах.",
     "size-range": "Найменший розмір не може бути більшим за найбільший.",
-    "sort-unknown": "Значення «{{value}}» не є порядком сортування. Вкажіть seeders, largest, smallest, newest або quality."
+    "sort-unknown": "Значення «{{value}}» не є порядком сортування. Вкажіть seeders, largest, smallest, newest або quality.",
+    "other-works-invalid": "Значення «{{value}}» не є ні true, ні false."
   },
   "source": {
     "type-unavailable": "Ця версія застосунку не може шукати релізи через сервіс «{{type}}».",

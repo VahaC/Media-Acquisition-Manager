@@ -46,6 +46,21 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
 
 ### Fixed
 
+- **A recommendation's Releases list that film's or series' releases, not everything the tracker found
+  (Vasyl's report of 2026-12-28, [ADR 0012](docs/adr/0012-a-search-or-a-release-matches-a-library-work-by-identifier-then-title-and-year-then-title-alone-and-every-match-is-listed.md)).**
+  Toloka finds the searched words anywhere in a name, so for "The Kid" (1921) it answered 22 releases, and
+  "Ghost in the Shell / Koukaku Kidoutai", with more seeders, headed the list; the film's own came sixth. A
+  search that gives an IMDb or a TMDb id now lists the releases of that work: by an id, by title and year —
+  the catalog's titles beside the one searched —, or by the title alone where no year tells it from another.
+  The others are never dropped in silence: a line above the list says how many are hidden, with **Show them**,
+  and `GET /api/searches/{id}/releases` answers `otherWorksCount` and lists them with `otherWorks=true`, as
+  `search_releases` and `list_search_releases` do over MCP. A search without an id lists what it did.
+  A series' card now names its show to the search, by a TMDb id of its own kind (`tmdbTvId`, stored with the
+  search; migration `AddSearchTmdbTvId`), where it searched by the title alone. A whole series that Toloka
+  files without a season, "Планета людей / Human Planet (2011)", stays in its show's list, and "(Mini
+  Series)" or "(міні серіал)" after a title is no longer read as part of it.
+  `SearchReleasesOfOneWorkHttpTests`, `ReleaseWorkMatchingTests`, `ReleaseWorkClaimsTests`,
+  `McpReleaseToolsHttpTests`, `SearchPage.test.tsx` and `RecommendationsPage.releases.test.tsx` pin it.
 - **A search by an id no longer lists another film for sharing the title's words (Vasyl's report of
   2026-12-28, [ADR 0012](docs/adr/0012-a-search-or-a-release-matches-a-library-work-by-identifier-then-title-and-year-then-title-alone-and-every-match-is-listed.md)).**
   A recommendation's **Releases** for "The Kid" (1921), TMDb 10098, showed "Butch Cassidy and the Sundance
@@ -59,8 +74,9 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
 
 ### Notes for upgraders
 
-- **Update to get the .NET fixes.** They are in the image, so only a new image brings them. No migration,
-  no new setting, and nothing changes in the compose file.
+- **Update to get the .NET fixes.** They are in the image, so only a new image brings them. No new
+  setting, and nothing changes in the compose file. One migration runs on the first start,
+  `AddSearchTmdbTvId`: an empty column on the stored searches, which are kept for a day.
 
 ## [0.5.0] — 2026-10-16
 

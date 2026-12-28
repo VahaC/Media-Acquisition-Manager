@@ -125,6 +125,19 @@ public static class SearchReleaseListRules
         return null;
     }
 
+    /// <summary>
+    /// Why the list's <c>otherWorks</c> flag is neither <c>true</c> nor <c>false</c> (in any letter case), or
+    /// <c>null</c> with <paramref name="otherWorks"/> set. Blank, it is <c>false</c>: a search that names a work
+    /// lists that work's releases alone.
+    /// </summary>
+    public static Message? ValidateOtherWorks(string? text, out bool otherWorks)
+    {
+        otherWorks = false;
+        if (Trimmed(text) is not { } flagText)
+            return null;
+        return bool.TryParse(flagText, out otherWorks) ? null : Message.Of("releases.list.other-works-invalid", ("value", Echo(flagText)));
+    }
+
     /// <summary>A size of zero or more bytes, ASCII digits only — no sign, separator or unit.</summary>
     private static Message? ValidateSize(string? text, out long? size)
     {

@@ -25,7 +25,7 @@ public sealed class ReleaseSearchService(
         Guid callerUserId,
         CancellationToken cancellationToken = default)
     {
-        if (ReleaseSearchTerms.Read(text, year, imdbId, tmdbId, season, out var terms) is { } error)
+        if (ReleaseSearchTerms.Read(text, year, imdbId, tmdbId, null, season, out var terms) is { } error)
             return ReleaseSearchResult.Invalid(error);
 
         var forOwner = await db.IsInstallationOwnerAsync(callerUserId, cancellationToken);

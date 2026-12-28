@@ -35,9 +35,10 @@ export const searchApi = {
     (await api.get<SearchResponse>(`${BASE_URL}/${encodeURIComponent(id)}`)).data,
 
   /**
-   * `GET /api/searches/{id}/releases?source=&kind=&language=&quality=&minSizeBytes=&maxSizeBytes=&sort=&page=&pageSize=`.
+   * `GET /api/searches/{id}/releases?source=&kind=&language=&quality=&minSizeBytes=&maxSizeBytes=&sort=&otherWorks=&page=&pageSize=`.
    * One page of the search's stored releases, filtered, sorted and paged on the server — no source is
-   * asked again. 400 `{ error }` for a source that isn't a source id at all (not a GUID), a kind other
+   * asked again. A search that gives an id lists that work's releases alone and counts the others,
+   * unless `otherWorks` is true. 400 `{ error }` for a source that isn't a source id at all (not a GUID), a kind other
    * than `Movie` or `Tv` (MAM-32), a language or quality the filter can't read, a size that isn't a
    * byte count or a smallest size above the largest, a sort it doesn't know, a page below 1 or a page
    * size outside 1–100. A well-formed source id that isn't one of this search's (one a page kept from

@@ -55,6 +55,8 @@ export interface SearchRequest {
   year?: string
   imdbId?: string
   tmdbId?: string
+  /** A show's TMDb id, which TMDb numbers apart from films. */
+  tmdbTvId?: string
   /** MAM-32 — a season (`0` for the specials), searched for in TV alone. */
   season?: string
 }
@@ -122,6 +124,8 @@ export interface SearchResponse {
   year: number | null
   imdbId: string | null
   tmdbId: string | null
+  /** The show's TMDb id asked for; null when none was. */
+  tmdbTvId: string | null
   /** MAM-32 — the season asked for; null when none was. */
   season: number | null
   /** UTC with a trailing `Z`. */
@@ -246,6 +250,11 @@ export interface SearchReleaseList {
   totalCount: number
   page: number
   pageSize: number
+  /**
+   * How many of the releases matching the filters aren't of the work the search names by an id: left
+   * out of `items` and `totalCount` unless `otherWorks` asked for them. 0 for a search without an id.
+   */
+  otherWorksCount: number
 }
 
 /**
@@ -265,6 +274,8 @@ export interface SearchReleasesQuery {
   minSizeBytes?: string
   maxSizeBytes?: string
   sort?: SearchReleaseSort
+  /** `true` lists the releases that aren't of the work the search names as well. */
+  otherWorks?: true
   page: number
   pageSize: number
 }

@@ -10,7 +10,7 @@ import { RecommendationsPage } from '@/pages/RecommendationsPage'
 import { apiError } from '@/test/api-error'
 import { owner, signInAs } from '@/test/auth-session'
 import { allTabsOn, guardians, listOf, martian, runOf, yellowstone } from '@/test/recommendations'
-import { aliensSearch, releasesPage, searchId, searchOf, tolokaRemux } from '@/test/search'
+import { aliensSearch, otherUhd, releasesPage, searchId, searchOf, tolokaRemux } from '@/test/search'
 
 vi.mock('@/lib/recommendations-api')
 vi.mock('@/lib/profile-api')
@@ -89,7 +89,7 @@ describe('RecommendationsPage releases', () => {
 
   it.each([
     ['a film, narrowed by its TMDb id', guardians, { text: 'Guardians of the Galaxy Vol. 3', year: '2023', tmdbId: '447365' }],
-    ['a show, by its title and year alone', yellowstone, { text: 'Yellowstone', year: '2018' }],
+    ['a show, narrowed by its own TMDb id', yellowstone, { text: 'Yellowstone', year: '2018', tmdbTvId: '73586' }],
   ])('searches for %s in a dialog, once, and keeps the list\'s tab and order in the address', async (_, item, expected) => {
     // Arrange
     const user = renderPage()
@@ -218,6 +218,39 @@ describe('RecommendationsPage releases', () => {
     expect(address()).toBe(LIST)
     expect(searchApi.create).not.toHaveBeenCalled()
     expect(await screen.findByRole('article', { name: guardians.title })).toBeInTheDocument()
+  })
+
+  it('lists the work\'s own releases, says how many others the sources found, and shows them on request', async () => {
+    // Arrange
+    vi.mocked(searchApi.releases).mockImplementation(async (_, query) =>
+      query.otherWorks ? releasesPage(query, [otherUhd, tolokaRemux], 2, 1) : releasesPage(query, [tolokaRemux], 1, 1))
+    const user = renderPage()
+    const opened = await openReleases(user)
+    expect(within(opened).queryByRole('heading', { level: 3, name: otherUhd.title })).not.toBeInTheDocument()
+    expect(within(opened).getByText('1 release is hidden: its title or year doesn\'t match.')).toBeInTheDocument()
+
+    // Act
+    await user.click(within(opened).getByRole('button', { name: 'Show them' }))
+
+    // Assert
+    expect(await within(opened).findByRole('heading', { level: 3, name: otherUhd.title })).toBeInTheDocument()
+    expect(within(opened).getByRole('heading', { level: 3, name: tolokaRemux.title })).toBeInTheDocument()
+  })
+
+  it('keeps a show\'s id when its search is narrowed by a season', async () => {
+    // Arrange
+    vi.mocked(searchApi.create).mockResolvedValueOnce(searchOf({ text: 'Yellowstone', year: 2018, imdbId: null, tmdbTvId: '73586' }))
+      .mockResolvedValue(searchOf({ id: narrowedId }))
+    const user = renderPage()
+    const opened = await openReleases(user, yellowstone)
+    await user.type(within(opened).getByRole('textbox', { name: 'Season (optional)' }), '4')
+
+    // Act
+    await user.click(within(opened).getByRole('button', { name: 'Apply' }))
+
+    // Assert
+    await waitFor(() => expect(address()).toBe(`${LIST}&id=${narrowedId}`))
+    expect(searchApi.create).toHaveBeenLastCalledWith({ text: 'Yellowstone', year: '2018', season: '4', tmdbTvId: '73586' })
   })
 
   it('stays closed when the search answers after it was closed', async () => {

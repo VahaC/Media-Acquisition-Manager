@@ -285,7 +285,7 @@ public sealed class SearchReleasesListHttpTests : IClassFixture<MediaAcquisition
         //Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!.AsObject();
-        Assert.Equal(["items", "totalCount", "page", "pageSize"], body.Select(property => property.Key));
+        Assert.Equal(["items", "totalCount", "page", "pageSize", "otherWorksCount"], body.Select(property => property.Key));
         var release = body["items"]![0]!.AsObject();
         Assert.Equal(
             [

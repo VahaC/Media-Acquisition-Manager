@@ -1,7 +1,6 @@
 using MediaAcquisitionManager.Core.Abstractions.Metadata;
 using MediaAcquisitionManager.Core.Abstractions.Search;
 using MediaAcquisitionManager.Core.Enums;
-using MediaAcquisitionManager.Core.Matching;
 using MediaAcquisitionManager.Core.Search;
 
 namespace MediaAcquisitionManager.Api.Services.Recommendations;
@@ -12,8 +11,8 @@ public sealed partial class RecommendationAvailabilityPass
 {
     /// <summary>
     /// Whether <paramref name="hit"/> is a release of <paramref name="work"/>: of the work's kind (ADR 0020 — a film's
-    /// releases are movies, a show's TV), and matched by an id or by title and year (<see cref="WorkMatching.Match"/>,
-    /// never a title alone) from what its title or its description claims. For a held series' missing seasons, only a
+    /// releases are movies, a show's TV), and matched by an id or by title and year
+    /// (<see cref="ReleaseWorkMatching.EvidenceOf"/>, never a title alone) from what its title or its description claims. For a held series' missing seasons, only a
     /// release that claims one of them, or names no season at all — a release of seasons the library has adds
     /// nothing.
     /// </summary>
@@ -30,10 +29,8 @@ public sealed partial class RecommendationAvailabilityPass
         List<ReleaseWorkClaim> claims = [Claim(work.Kind, hit.Title)];
         if (hit.Description is { } description)
             claims.Add(Claim(work.Kind, description));
-        var matched = claims.Any(claim =>
-            WorkMatching.Match(new WorkClaim(claim.Titles, ReleaseWorkClaims.YearsToMatch(claim), hit.Identifiers), work.Titles, work.Identifiers)?.Evidence
-                is MatchEvidence.Identifier or MatchEvidence.TitleAndYear);
-        if (!matched)
+        if (ReleaseWorkMatching.EvidenceOf(claims, hit.Identifiers, work.Titles, work.Identifiers)
+            is not (MatchEvidence.Identifier or MatchEvidence.TitleAndYear))
             return false;
         if (work.MissingSeasonNumbers.Count == 0)
             return true;

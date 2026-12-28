@@ -104,6 +104,16 @@
   gap: 0.25rem;
 }
 
+/* How many releases of other works the list leaves out, or lists, and the button that turns it round:
+   beside the line, under it on a phone. */
+.search-other-works {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+}
+
 /* The evidence and conflict badges of a match. An icon needs the gap `.ui-badge` doesn't have; a
    long matched title breaks inside its badge rather than widening the card past a phone's screen. */
 .search-badges {

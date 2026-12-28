@@ -246,8 +246,9 @@ public static partial class ReleaseWorkClaims
     /// <paramref name="alternative"/> trimmed, without the square-bracketed tags that end it:
     /// "Rambo: Last Blood [Extended Cut]" is "Rambo: Last Blood" (ADR 0012, Vasyl's decision 4). Only at
     /// the end, where an edition is written: a title opening with or holding square brackets keeps them,
-    /// "[REC] 2", and so does one that is nothing else, "[REC]". Round brackets are never a tag: they hold
-    /// titles, "Birdman or (The Unexpected Virtue of Ignorance)".
+    /// "[REC] 2", and so does one that is nothing else, "[REC]". Round brackets are no tag, as they hold
+    /// titles, "Birdman or (The Unexpected Virtue of Ignorance)", but for the one Toloka says a mini-series
+    /// with: "Планета Земля (міні серіал) / Planet Earth (Mini Series)" is "Планета Земля" and "Planet Earth".
     /// </summary>
     private static string WithoutTrailingTags(string alternative)
     {
@@ -357,7 +358,8 @@ public static partial class ReleaseWorkClaims
     [GeneratedRegex(@"\s+/\s+", RegexOptions.CultureInvariant)]
     private static partial Regex AlternativeSeparatorPattern();
 
-    /// <summary>A square-bracketed group with no bracket inside, ending the text.</summary>
-    [GeneratedRegex(@"\[[^\[\]]*\]\z", RegexOptions.CultureInvariant)]
+    /// <summary>A square-bracketed group with no bracket inside, or "(Mini Series)" in either language, ending the
+    /// text.</summary>
+    [GeneratedRegex(@"(?:\[[^\[\]]*\]|\((?:mini[\s-]?series|міні[\s-]?серіал)\))\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TrailingTagPattern();
 }

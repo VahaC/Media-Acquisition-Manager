@@ -38,7 +38,14 @@ public class SearchesController(ISearchService searches) : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await searches.CreateAsync(
-            request?.Text, request?.Year, request?.ImdbId, request?.TmdbId, request?.Season, UserId, cancellationToken);
+            request?.Text,
+            request?.Year,
+            request?.ImdbId,
+            request?.TmdbId,
+            request?.TmdbTvId,
+            request?.Season,
+            UserId,
+            cancellationToken);
         return result.Status switch
         {
             SearchCreateStatus.Created => CreatedAtAction(nameof(Get), new { id = result.Search!.Id }, result.Search),
@@ -59,7 +66,8 @@ public class SearchesController(ISearchService searches) : ControllerBase
     }
 
     /// <summary>One page of the search's releases, filtered and ordered by the server from what the search
-    /// stored: no source is asked again.</summary>
+    /// stored: no source is asked again. A search that gives an id lists the releases of that work, and says how
+    /// many others it leaves out.</summary>
     [HttpGet("{id:guid}/releases")]
     public async Task<ActionResult<SearchReleaseListResponse>> Releases(
         Guid id, [FromQuery] SearchReleaseListRequest request, CancellationToken cancellationToken)
@@ -73,6 +81,7 @@ public class SearchesController(ISearchService searches) : ControllerBase
             request.MinSizeBytes,
             request.MaxSizeBytes,
             request.Sort,
+            request.OtherWorks,
             request.Page,
             request.PageSize,
             UserId,

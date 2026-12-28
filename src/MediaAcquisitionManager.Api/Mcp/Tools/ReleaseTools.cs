@@ -54,7 +54,9 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         + "of its releases: each with its id, size in bytes, seeders, what its title claims (resolution, audio "
         + "languages) and the library copies it matches. It can take a minute. The search is kept for a day: to filter, "
         + "sort or page its releases afterwards, call list_search_releases with search.id instead of searching again. "
-        + "Give the year, the IMDb or TMDb id or the season when known: they narrow what is matched. A release's id is "
+        + "Give the year, the IMDb or TMDb id or the season when known: they narrow what is matched, and with an id "
+        + "only the releases of that work are listed; otherWorksCount says how many others were left out (otherWorks "
+        + "lists them too). A release's id is "
         + "the releaseId get_download_options and send_download take.")]
     public async Task<CallToolResult> SearchReleasesAsync(
         ClaimsPrincipal user,
@@ -83,6 +85,8 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         [Description("The order: Seeders (the default; the one that downloads soonest first), Largest, Smallest, Newest "
             + "(the most recently published first) or Quality (the highest resolution first).")]
         SearchReleaseSort? sort = null,
+        [Description("With an IMDb or TMDb id: list the releases that aren't of that work as well.")]
+        bool otherWorks = false,
         [Description("Releases on this first page, 1 to 100; list_search_releases reads the next pages.")]
         int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -98,18 +102,19 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         }
 
         var userId = user.GetUserId();
-        var created = await searches.CreateAsync(text, Text(year), imdbId, tmdbId, Text(season), userId, cancellationToken);
+        var created = await searches.CreateAsync(text, Text(year), imdbId, tmdbId, null, Text(season), userId, cancellationToken);
         if (created.Status != SearchCreateStatus.Created)
             return McpToolResults.Error(texts.Render(created.Error!));
 
         var search = created.Search!;
         var listed = await ListAsync(
-            search.Id, null, kind, language, quality, minSizeBytes, maxSizeBytes, sort, FirstPage, pageSize, userId, cancellationToken);
+            search.Id, null, kind, language, quality, minSizeBytes, maxSizeBytes, sort, otherWorks, FirstPage, pageSize, userId, cancellationToken);
         if (listed.Status != SearchReleaseListStatus.Listed)
             return Refusal(listed);
 
         var releases = listed.List!;
-        var filtered = IsFiltered(null, kind, language, quality, minSizeBytes, maxSizeBytes);
+        // Releases left out as other works' are found but not listed, as those a filter leaves out are.
+        var filtered = IsFiltered(null, kind, language, quality, minSizeBytes, maxSizeBytes) || (!otherWorks && releases.OtherWorksCount > 0);
         return results.Success(texts.Render(SearchSummary(search, releases, filtered)), new ReleaseSearchToolResult(search, releases));
     }
 
@@ -126,7 +131,8 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         "Lists the releases one of your searches found, filtered, sorted and paged by MAM, without asking the release "
         + "sources again: for \"show more\", \"only Ukrainian audio\" or \"the smallest one in 1080p\". The searchId is the "
         + "search.id search_releases returned; a search is kept for a day, after which search_releases has to run again. "
-        + "totalCount says how many releases pass the filters in all.")]
+        + "totalCount says how many releases pass the filters in all; for a search by an id, otherWorksCount how many of "
+        + "them aren't of that work, left out unless otherWorks is true.")]
     public async Task<CallToolResult> ListSearchReleasesAsync(
         ClaimsPrincipal user,
         [Description("The search's id: search.id from search_releases.")]
@@ -148,6 +154,8 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         [Description("The order: Seeders (the default; the one that downloads soonest first), Largest, Smallest, Newest "
             + "(the most recently published first) or Quality (the highest resolution first).")]
         SearchReleaseSort? sort = null,
+        [Description("For a search by an IMDb or TMDb id: list the releases that aren't of that work as well.")]
+        bool otherWorks = false,
         [Description("The page, from 1.")]
         int page = 1,
         [Description("Releases per page, 1 to 100.")]
@@ -155,12 +163,12 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         CancellationToken cancellationToken = default)
     {
         var listed = await ListAsync(
-            searchId, sourceId, kind, language, quality, minSizeBytes, maxSizeBytes, sort, page, pageSize, user.GetUserId(), cancellationToken);
+            searchId, sourceId, kind, language, quality, minSizeBytes, maxSizeBytes, sort, otherWorks, page, pageSize, user.GetUserId(), cancellationToken);
         if (listed.Status != SearchReleaseListStatus.Listed)
             return Refusal(listed);
 
         var list = listed.List!;
-        var held = IsFiltered(sourceId, kind, language, quality, minSizeBytes, maxSizeBytes)
+        var held = IsFiltered(sourceId, kind, language, quality, minSizeBytes, maxSizeBytes) || (!otherWorks && list.OtherWorksCount > 0)
             ? Message.Of("releases.mcp.list.filtered", ("count", list.TotalCount), ("page", list.Page), ("shown", list.Items.Count))
             : Message.Of("releases.mcp.list.held", ("count", list.TotalCount), ("page", list.Page), ("shown", list.Items.Count));
         return results.Success(texts.Render(held), list);
@@ -179,6 +187,7 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
         long? minSizeBytes,
         long? maxSizeBytes,
         SearchReleaseSort? sort,
+        bool otherWorks,
         int page,
         int pageSize,
         Guid userId,
@@ -192,6 +201,7 @@ public sealed class ReleaseTools(ISearchService searches, IRequestTexts texts, M
             Text(minSizeBytes),
             Text(maxSizeBytes),
             Name(sort),
+            otherWorks ? "true" : null,
             page,
             pageSize,
             userId,

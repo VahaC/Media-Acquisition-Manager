@@ -172,6 +172,25 @@ public sealed class SearchesTvLibraryHttpTests : IClassFixture<MediaAcquisitionM
     }
 
     [Fact]
+    public async Task Create_by_a_shows_tmdb_id_lists_that_series_by_its_id_and_leaves_out_another_holding_the_words()
+    {
+        //Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        //Act
+        // As a recommended series' Releases searches (0.5.1): by the show's own TMDb number.
+        var itself = await CreateSearchAsync(new SearchRequest("Zzz", TmdbTvId: "73586"), cancellationToken);
+        var another = await CreateSearchAsync(new SearchRequest("thundering", TmdbTvId: "10098"), cancellationToken);
+
+        //Assert
+        var series = Assert.Single(itself.Library);
+        Assert.Equal((MediaWorkKind.Series, "Yellowstone", MatchEvidence.Identifier), (series.Work.Kind, series.Work.Title, series.Evidence));
+        Assert.Equal([new LibraryIdentifierDto(MediaIdentifierScheme.TmdbTv, "73586", "Living room")], series.MatchedIdentifiers);
+        Assert.Empty(another.Library);
+        Assert.Equal(0, another.LibraryUnlistedCount);
+    }
+
+    [Fact]
     public async Task Create_by_the_series_id_lists_the_series_once_on_its_own_id_over_its_episodes_words()
     {
         //Arrange

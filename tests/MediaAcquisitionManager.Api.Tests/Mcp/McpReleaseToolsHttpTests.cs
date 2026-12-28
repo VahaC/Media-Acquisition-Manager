@@ -299,6 +299,35 @@ public sealed class McpReleaseToolsHttpTests : IClassFixture<MediaAcquisitionMan
     }
 
     [Fact]
+    public async Task SearchReleases_by_an_id_lists_that_works_releases_and_counts_the_others_which_it_lists_when_asked()
+    {
+        //Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var token = await _tokens.Create(_member.User);
+        await using var client = await _factory.ConnectMcpAsync(token.Secret, cancellationToken: cancellationToken);
+        // Five releases of the film of 2014, asked for by the id of another film of the title.
+        var arguments = new Dictionary<string, object?> { ["text"] = "Interstellar", ["year"] = 1999, ["tmdbId"] = "999" };
+
+        //Act
+        var alone = await client.CallToolAsync(SearchTool, arguments, cancellationToken: cancellationToken);
+        var withOthers = await client.CallToolAsync(SearchTool, new Dictionary<string, object?>(arguments) { ["otherWorks"] = true }, cancellationToken: cancellationToken);
+        var searchId = alone.ReadStructured<ReleaseSearchToolResult>().Search.Id;
+        var listedAlone = await client.CallToolAsync(ListTool, new Dictionary<string, object?> { ["searchId"] = searchId }, cancellationToken: cancellationToken);
+        var listedWithOthers = await client.CallToolAsync(
+            ListTool, new Dictionary<string, object?> { ["searchId"] = searchId, ["otherWorks"] = true }, cancellationToken: cancellationToken);
+
+        //Assert
+        var first = alone.ReadStructured<ReleaseSearchToolResult>().Releases;
+        Assert.Equal((0, 5), (first.TotalCount, first.OtherWorksCount));
+        Assert.Empty(first.Items);
+        // Said as what a filter leaves out is: five found, none of them listed.
+        Assert.StartsWith("Found 5 releases for “Interstellar” in 2 release sources, 0 of them passing the filters", alone.ReadText(), StringComparison.Ordinal);
+        Assert.Equal(["T1", "T4", "T0", "T2", "T3"], NamesOf(withOthers.ReadStructured<ReleaseSearchToolResult>().Releases));
+        Assert.Equal((0, 5), (listedAlone.ReadStructured<SearchReleaseListResponse>().TotalCount, listedAlone.ReadStructured<SearchReleaseListResponse>().OtherWorksCount));
+        Assert.Equal(["T1", "T4", "T0", "T2", "T3"], NamesOf(listedWithOthers.ReadStructured<SearchReleaseListResponse>()));
+    }
+
+    [Fact]
     public async Task SearchReleases_names_each_source_that_failed_or_was_not_asked_in_its_summary()
     {
         //Arrange

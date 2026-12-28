@@ -24,6 +24,7 @@ public interface ISearchService
         string? year,
         string? imdbId,
         string? tmdbId,
+        string? tmdbTvId,
         string? season,
         Guid callerUserId,
         CancellationToken cancellationToken = default);
@@ -41,10 +42,12 @@ public interface ISearchService
     /// claimed audio language, or <c>unknown</c>), <paramref name="quality"/> (a claimed resolution, or
     /// <c>unknown</c>) and the size bounds, ordered by <paramref name="sort"/>
     /// (<c>SearchReleaseListRules</c>); each with the search's library works of its kind it matches —
-    /// MAM-32, a TV release's with how many of the episodes it claims the library holds.
+    /// MAM-32, a TV release's with how many of the episodes it claims the library holds. A search that gives
+    /// an id names one work (ADR 0012): only that work's releases are listed, and the others are counted, unless
+    /// <paramref name="otherWorks"/> is <c>true</c>.
     /// <see cref="SearchReleaseListStatus.NotFound"/> as <see cref="GetAsync"/>, checked first; then
     /// <see cref="SearchReleaseListStatus.Invalid"/> for a page below 1, a page size outside 1 to 100, or a
-    /// filter or an order the list doesn't take.
+    /// filter, an order or a flag the list doesn't take.
     /// </summary>
     Task<SearchReleaseListResult> ListReleasesAsync(
         Guid id,
@@ -55,6 +58,7 @@ public interface ISearchService
         string? minSizeBytes,
         string? maxSizeBytes,
         string? sort,
+        string? otherWorks,
         int page,
         int pageSize,
         Guid callerUserId,
