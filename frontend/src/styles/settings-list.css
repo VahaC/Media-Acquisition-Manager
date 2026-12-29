@@ -17,7 +17,10 @@
   gap: 0.75rem 1rem;
 }
 
+/* It takes what the header's button leaves it, so a long lead wraps beside the button rather than pushing it
+   onto a line of its own at the left. The basis is the width under which that button does go under it: a phone. */
 .settings-intro {
+  flex: 1 1 20rem;
   display: grid;
   gap: 0.375rem;
   min-width: 0;
@@ -252,7 +255,8 @@
 }
 
 @media (max-width: 560px) {
-  /* Icons only on a phone; each button keeps its label in title=, which also names it. */
+  /* Icons only on a phone; each button keeps its label in title=, which also names it. The Jobs actions
+     keep their words (.jobs-actions, jobs.css). */
   .settings-actions .label-text {
     display: none;
   }

@@ -133,6 +133,37 @@ describe('ReleaseRow', () => {
     expect(screen.getByText('Source: Other')).toBeInTheDocument()
   })
 
+  it('warns in words a phone shows too that a release has no seeders, in place of a count under the arrow', () => {
+    // Arrange
+    const release = releaseOf({ seeders: 0, peers: 2 })
+
+    // Act
+    renderRow(release)
+
+    // Assert
+    const warning = screen.getByText('No seeders')
+    expect(warning).toHaveClass('ui-badge', 'library-badge-warning')
+    expect(warning).toHaveAttribute(
+      'title', 'The source lists nobody who has the whole release and is sharing it now, so a download may never finish.')
+    expect(screen.queryByTitle(SEEDERS_HINT)).not.toBeInTheDocument()
+    expect(within(screen.getByTitle(PEERS_HINT)).getByText('2 peers')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['green, as somebody shares it', 12, false],
+    ['neutral when the source gave no count', null, true],
+  ])('shows the arrow of the seeders %s', (_, seeders, unknown) => {
+    // Arrange
+    const release = releaseOf({ seeders })
+
+    // Act
+    renderRow(release)
+
+    // Assert
+    expect(screen.getByTitle(SEEDERS_HINT).hasAttribute('data-unknown')).toBe(unknown)
+    expect(screen.queryByText('No seeders')).not.toBeInTheDocument()
+  })
+
   it('counts one seeder and one peer in the singular', () => {
     // Arrange
     const release = releaseOf({ seeders: 1, peers: 1 })
@@ -319,21 +350,35 @@ describe('ReleaseRow', () => {
     expect(onDetails).toHaveBeenCalledOnce()
   })
 
-  it('collapses each action to its icon with the label kept in its title', () => {
+  it('collapses Details and Open source to their icons with the label kept in the title, and Download never', () => {
     // Arrange
     renderRow(tolokaRemux)
 
     // Act
     const actions = within(screen.getByRole('group', { name: 'Actions' }))
-    const controls = [
+    const collapsing = [
       actions.getByRole('button', { name: 'Details' }),
       actions.getByRole('link', { name: 'Open source' }),
-      actions.getByRole('button', { name: 'Download' }),
     ]
+    const download = actions.getByRole('button', { name: 'Download' })
 
     // Assert
-    expect(controls.map((control) => control.getAttribute('title'))).toEqual(['Details', 'Open source', 'Download'])
-    for (const control of controls) expect(control.querySelector('.label-text')).toHaveTextContent(control.title)
+    expect(collapsing.map((control) => control.getAttribute('title'))).toEqual(['Details', 'Open source'])
+    for (const control of collapsing) expect(control.querySelector('.label-text')).toHaveTextContent(control.title)
+    expect(download).toHaveTextContent(/^Download$/)
+    expect(download.querySelector('.label-text')).toBeNull()
+  })
+
+  it('makes Download the one filled button of the row, after the two quieter ones', () => {
+    // Arrange
+    renderRow(tolokaRemux)
+
+    // Act
+    const controls = [...screen.getByRole('group', { name: 'Actions' }).children]
+
+    // Assert
+    expect(controls.map((control) => control.textContent)).toEqual(['Details', 'Open source', 'Download'])
+    expect(controls.map((control) => control.classList.contains('ui-button-default'))).toEqual([false, false, true])
   })
 
   it('says a TV release is TV, with the seasons its title claims and how many of their episodes the library holds', () => {

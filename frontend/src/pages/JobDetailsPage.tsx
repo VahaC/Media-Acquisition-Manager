@@ -2,17 +2,20 @@ import { useId, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { CancelJobButton } from '@/components/jobs/CancelJobButton'
+import { FindReleaseLink } from '@/components/jobs/FindReleaseLink'
+import { focusIfLost } from '@/components/jobs/focus-if-lost'
 import { JobProgress } from '@/components/jobs/JobProgress'
 import { JobStatus } from '@/components/jobs/JobStatus'
 import { ReplacementSection } from '@/components/jobs/ReplacementSection'
+import { SettleFailureButton } from '@/components/jobs/SettleFailureButton'
 import { Banner } from '@/components/shared/Banner'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { ListPager } from '@/components/shared/ListPager'
 import { RetryButton } from '@/components/shared/RetryButton'
 import { Button } from '@/components/ui/button'
-import { canCancelJob } from '@/lib/download-jobs'
+import { awaitsSettling, canCancelJob, jobsListAddress } from '@/lib/download-jobs'
 import { formatDateTime, formatFileSize } from '@/lib/format'
 import { useDownloadJob, useDownloadJobFiles } from '@/lib/queries'
 import type { DownloadJob, DownloadJobFile } from '@/lib/types'
@@ -21,7 +24,7 @@ import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
 import '@/styles/settings-list.css' // .settings-* — the header, files table and its states
 import '@/styles/search.css' // .search-details-facts — the job's facts, a name and its value per line
-import '@/styles/jobs.css' // .jobs-* — the title and paths that break anywhere, the files heading
+import '@/styles/jobs.css' // .jobs-* — the title and paths that break anywhere, the files heading, the actions' labels
 
 /** Per device: a phone and a desktop want different page lengths. */
 const FILES_PAGE_SIZE_STORAGE_KEY = 'mam:jobFiles:pageSize'
@@ -49,12 +52,18 @@ const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
  * section is the whole Replacement: what to do and how far the check got, the ticked copies with
  * Drop, the new files, and Keep both beside Retry, answering in the same banners.
  *
+ * A failed download is never read from its client again, even when a send that timed out left the torrent
+ * there (ADR 0013), so a failed job's page has no files, no progress and no id in the client: none will
+ * come. It has the ways on instead: a search for another release of the same work, and the move from Needs
+ * you to Finished.
+ *
  * Another user's job, the installation owner's view of it included, is a bare 404 (MAM-14's
  * decision 1), worded like an address that holds no job. While the app follows the job, it is asked
  * for again every 2 s, and its files whenever it comes back moved.
  */
 export function JobDetailsPage() {
   const { t } = useTranslation(['jobs', 'common'])
+  const { state } = useLocation()
   const { id: addressId = '' } = useParams()
   const id = JOB_ID_PATTERN.test(addressId) ? addressId : ''
   const jobQuery = useDownloadJob(id)
@@ -81,18 +90,27 @@ export function JobDetailsPage() {
     }
     if (isLoading) return <p className="settings-muted">{t('common:loading')}</p>
     if (!job) return null
+    // A Created job's age is judged at its answer's arrival, not by reading the clock in render: it is asked
+    // for again every 2 s, so Cancel appears within one poll of the job counting as interrupted.
+    const cancellable = canCancelJob(job, dataUpdatedAt)
     return (
       <>
         <div className="settings-header">
           <div className="settings-intro">
             <h1 className="settings-title jobs-title">{job.releaseTitle}</h1>
           </div>
-          {/* A Created job's age is judged at its answer's arrival, not by reading the clock in
-              render: it is asked for again every 2 s, so Cancel appears within one poll of the
-              job counting as interrupted. */}
-          {canCancelJob(job, dataUpdatedAt) && (
-            <div className="settings-actions">
-              <CancelJobButton job={job} onStart={startAction} onError={setActionError} />
+          {(cancellable || job.searchText !== null || awaitsSettling(job)) && (
+            <div className="settings-actions jobs-actions">
+              {cancellable && <CancelJobButton job={job} onStart={startAction} onError={setActionError} />}
+              {job.searchText !== null && <FindReleaseLink searchText={job.searchText} />}
+              {awaitsSettling(job) && (
+                <SettleFailureButton
+                  job={job}
+                  onStart={startAction}
+                  onDone={() => setActionResult(t('settle.done'))}
+                  onError={setActionError}
+                />
+              )}
             </div>
           )}
         </div>
@@ -109,7 +127,10 @@ export function JobDetailsPage() {
           </Banner>
         ))}
         {actionError && <Banner onDismiss={() => setActionError(null)}>{actionError}</Banner>}
-        {actionResult && <Banner tone="ok" onDismiss={() => setActionResult(null)}>{actionResult}</Banner>}
+        {/* It takes the focus of an action's button that left with what it did. */}
+        {actionResult && (
+          <Banner ref={focusIfLost} tabIndex={-1} tone="ok" onDismiss={() => setActionResult(null)}>{actionResult}</Banner>
+        )}
 
         <JobFacts job={job} />
         {job.replacement && (
@@ -121,7 +142,7 @@ export function JobDetailsPage() {
             onError={setActionError}
           />
         )}
-        <JobFiles job={job} />
+        {job.status !== 'Failed' && <JobFiles job={job} />}
       </>
     )
   })()
@@ -130,7 +151,7 @@ export function JobDetailsPage() {
     <div className="settings-page">
       <div>
         <Button asChild variant="outline" size="sm">
-          <Link to="/jobs">
+          <Link to={jobsListAddress(state)}>
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             {t('details.back')}
           </Link>
@@ -152,12 +173,14 @@ function isGone(error: unknown): boolean {
  * The job's facts, as the Download dialog's summary lists what it sends. The names are the ones the
  * job copied when it was made, so they still read after the client or the destination is removed.
  * MAM-30 — a folder job's destination names its folder for the owner; anyone else gets no folder
- * from the server (D13), so the destination's name alone.
+ * from the server (D13), so the destination's name alone. How far it got and the client's id are left out
+ * of a failed job, which never had them.
  */
 function JobFacts({ job }: { job: DownloadJob }) {
   const { t } = useTranslation('jobs')
   const titleId = useId()
   const destination = job.destinationName ?? t('noDestination')
+  const failed = job.status === 'Failed'
 
   return (
     <section className="ui-card" aria-labelledby={titleId}>
@@ -180,18 +203,26 @@ function JobFacts({ job }: { job: DownloadJob }) {
           </dd>
           <dt>{t('details.status')}</dt>
           <dd><JobStatus job={job} onJobPage /></dd>
-          <dt>{t('details.progress')}</dt>
-          <dd><JobProgress progress={job.progress} /></dd>
+          {!failed && (
+            <>
+              <dt>{t('details.progress')}</dt>
+              <dd><JobProgress progress={job.progress} /></dd>
+            </>
+          )}
           <dt>{t('details.sent')}</dt>
           <dd>{formatDateTime(job.createdUtc, INSTANT_FORMAT)}</dd>
           <dt>{t('details.statusChanged')}</dt>
           <dd>{formatDateTime(job.statusChangedUtc, INSTANT_FORMAT)}</dd>
-          <dt>{t('details.clientJobId')}</dt>
-          <dd>
-            {job.clientJobId === null
-              ? t('details.clientJobIdUnknown')
-              : <span className="jobs-client-id">{job.clientJobId}</span>}
-          </dd>
+          {!failed && (
+            <>
+              <dt>{t('details.clientJobId')}</dt>
+              <dd>
+                {job.clientJobId === null
+                  ? t('details.clientJobIdUnknown')
+                  : <span className="jobs-client-id">{job.clientJobId}</span>}
+              </dd>
+            </>
+          )}
         </dl>
       </div>
     </section>

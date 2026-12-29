@@ -23,7 +23,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-pill);
   background: var(--tint-selected);
-  color: var(--primary);
+  color: var(--text-link);
   font-size: 1.375rem;
   font-weight: 600;
 }

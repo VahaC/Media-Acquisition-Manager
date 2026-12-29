@@ -44,6 +44,10 @@ namespace MediaAcquisitionManager.Api.Contracts;
 /// <param name="DestinationKind">MAM-30 — what <paramref name="ClientDestinationKey"/> was, as the client's type said
 /// when the job was made: a category or a folder (ADR 0039); <c>null</c> for a job of an older build, which sent to a
 /// category.</param>
+/// <param name="FailureSettledUtc">When its sender filed the failed job away in the web app: from then it is among the
+/// finished jobs, not those that need them. <c>null</c> until then, and for a job that didn't fail.</param>
+/// <param name="SearchText">What the Search page searches for to find another release of the failed job's work: its title,
+/// and its year in brackets when known (<c>ReleaseSearchText</c>). <c>null</c> for a job that didn't fail.</param>
 public sealed record DownloadJobDto(
     Guid Id,
     Guid ReleaseId,
@@ -61,4 +65,6 @@ public sealed record DownloadJobDto(
     DateTime CreatedUtc,
     DateTime StatusChangedUtc,
     DownloadJobReplacementDto? Replacement = null,
-    DownloadDestinationKind? DestinationKind = null);
+    DownloadDestinationKind? DestinationKind = null,
+    DateTime? FailureSettledUtc = null,
+    string? SearchText = null);

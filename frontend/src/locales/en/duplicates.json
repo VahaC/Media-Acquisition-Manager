@@ -1,6 +1,6 @@
 {
   "title": "Duplicates",
-  "lead": "The files in your library that are one file under two names, exact copies, different files of one film or episode, or maybe the same film, each group with the evidence behind it. Removing a copy moves it into the quarantine folder of its media folder, where you can restore it or delete it permanently under Removed copies; keeping copies as they are, or confirming a possible match, removes nothing.",
+  "lead": "Films and episodes you have, or may have, in more than one file. A removed copy goes to the quarantine and can be put back.",
   "tabs": {
     "label": "Kinds of duplicate",
     "All": "All",

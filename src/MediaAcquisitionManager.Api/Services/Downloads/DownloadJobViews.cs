@@ -14,9 +14,10 @@ namespace MediaAcquisitionManager.Api.Services.Downloads;
 /// </summary>
 /// <remarks>
 /// <para>
-/// NeedsYou: the download needs linking, or its replacement waits for the owner's review, rests in the quarantine until he
-/// restores or deletes it, or is verified while replacement is switched off — the mover takes it up only once he switches it
-/// on (ADR 0033). InProgress: the download is still followed (<see cref="DownloadJobFollowing.FollowedStatuses"/>), or its
+/// NeedsYou: the download needs linking, it failed and its sender hasn't filed it away yet
+/// (<see cref="DownloadJobEntity.FailureSettledUtc"/>: among the finished jobs a failure went unseen), or its replacement
+/// waits for the owner's review, rests in the quarantine until he restores or deletes it, or is verified while replacement is
+/// switched off — the mover takes it up only once he switches it on (ADR 0033). InProgress: the download is still followed (<see cref="DownloadJobFollowing.FollowedStatuses"/>), or its
 /// replacement's new files are checked (<see cref="ReplacementJobStates.Verifying"/>), it is verified while the switch is
 /// on, or a move, a Restore or a Delete for good runs (<see cref="ReplacementJobStates.Unsettled"/>). The Jobs page's
 /// <c>isJobWorkedOn</c> judges a row by the same states, so a row that polls is never in a tab that says it waits for you.
@@ -70,14 +71,17 @@ public static class DownloadJobViews
         {
             DownloadJobView.NeedsYou => job =>
                 job.Status == DownloadJobStatus.NeedsLinking
+                || (job.Status == DownloadJobStatus.Failed && job.FailureSettledUtc == null)
                 || replacements.Any(replacement => replacement.DownloadJobId == job.Id && EF.Constant(waiting).Contains(replacement.State)),
             DownloadJobView.InProgress => job =>
                 job.Status != DownloadJobStatus.NeedsLinking
+                && (job.Status != DownloadJobStatus.Failed || job.FailureSettledUtc != null)
                 && !replacements.Any(replacement => replacement.DownloadJobId == job.Id && EF.Constant(waiting).Contains(replacement.State))
                 && (EF.Constant(DownloadJobFollowing.FollowedStatuses).Contains(job.Status)
                     || replacements.Any(replacement => replacement.DownloadJobId == job.Id && EF.Constant(workedOn).Contains(replacement.State))),
             DownloadJobView.Finished => job =>
                 job.Status != DownloadJobStatus.NeedsLinking
+                && (job.Status != DownloadJobStatus.Failed || job.FailureSettledUtc != null)
                 && !EF.Constant(DownloadJobFollowing.FollowedStatuses).Contains(job.Status)
                 && !replacements.Any(replacement => replacement.DownloadJobId == job.Id
                     && (EF.Constant(waiting).Contains(replacement.State) || EF.Constant(workedOn).Contains(replacement.State))),

@@ -4,7 +4,8 @@ import { ActionButton } from '@/components/shared/ActionButton'
 import { useRetryReplacement } from '@/lib/queries'
 import type { DownloadJobReplacement } from '@/lib/types'
 import { getApiErrorMessage } from '@/lib/utils'
-import '@/styles/settings-list.css' // .settings-actions .label-text — the label that hides on a phone
+import '@/styles/settings-list.css' // .settings-actions — the row of actions it stands in
+import '@/styles/jobs.css' // .jobs-actions — its label stays on a phone
 
 interface RetryReplacementButtonProps {
   replacement: DownloadJobReplacement

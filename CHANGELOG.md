@@ -5,6 +5,57 @@ All notable changes to Media Acquisition Manager are recorded here. The format i
 [semantic versioning](https://semver.org/) — released as tags of the Docker image
 `vahac/media-acquisition-manager`.
 
+## [0.5.2] — 2026-12-29
+
+### Changed
+
+- **A review of every page's use, and its fixes (2026-12-29, Vasyl's order to fix all of what it found).**
+  - **Home says what to do now.** It was a welcome and the service status. It lists the jobs that need you
+    and those in progress, each with where it stands and why, then the libraries with their last sync and
+    size. While something is missing the owner sees **Finish setting up**: seven steps, each with why it is
+    needed and a link to its page; TMDb and the media folders are optional. When all is well the service
+    status is one line at the bottom. **Jobs** in the header carries the number of jobs that need you.
+  - **A failed download waits under Needs you** until its sender presses **Move to Finished**; it went
+    straight to Finished, where nobody looks. **Find another release** searches for its title and year. New:
+    `POST /api/downloads/{id}/settle`, `failureSettledUtc` and `searchText` on a job, migration
+    `AddDownloadFailureSettledUtc`; the downloads that failed before it stay under Finished (ADR 0014).
+  - **A Library row is about 90 px high instead of a third of the screen.** It shows the poster, the title
+    and what the work's files hold, with how many of several copies have no file, weren't found or couldn't be
+    read; the chevron opens its versions. A file that isn't there says **File not found**, no longer
+    **Couldn't be read**. A work of more than six versions lists five and **Show all**.
+  - **Search reaches the releases sooner.** The year, season and id fields fold behind **Narrow**, and the
+    copies you own take a row each. A release's row leads with **Download**, which **Details** has too, and a
+    release with no seeders says so there and in the Download dialog.
+  - **The TMDb and Recommendations pages' service panels are one compact bar**, and **Update Jellyfin** is
+    there only while there is something to update. A member no longer sees it at all: it never worked for
+    them.
+  - **On a phone the buttons that decide something keep their words**, on the Jobs and Duplicates pages.
+
+  `HomePage.test.tsx`, `SetupSteps.test.tsx`, `DownloadsSettleHttpTests`, `ReleaseSearchTextTests`,
+  `JobsPage.failed.test.tsx`, `LibraryWorkCard.row.test.tsx` and `SearchPage.test.tsx` pin it.
+
+### Fixed
+
+- **Back and F5 return to the list as it was (2026-12-29).** The Library, Duplicates, Recommendations,
+  Jobs, Users, Integrations and Destinations pages keep their filters and page number in the address, where
+  opening another page lost them.
+- **A page opens at its top, and so does the next page of a list (2026-12-29).** A link in the header kept
+  the scroll of the page before it, and a pager showed the next page from its end. The keyboard's focus goes
+  to the start of the list with it.
+- **The Jobs page's buttons are no longer cut off on a tablet (2026-12-29).** Between 769 and about 900 px
+  the table was wider than its card, and its last buttons lay outside it. The jobs are cards up to
+  1008 px. On a page of finished downloads “Завантажено” no longer breaks before its last letter.
+- **Links and red labels are readable in the dark theme (2026-12-29).** They had less than the 4.5:1
+  contrast WCAG AA asks for; links have a colour of their own, `--text-link`.
+- **In the TMDb dialog the Search button no longer covers the year field, and Add integration stays at the
+  top right (2026-12-29).**
+
+### Notes for upgraders
+
+- No new setting, and nothing changes in the compose file. One migration runs on the first start,
+  `AddDownloadFailureSettledUtc`: a column on the download jobs that marks those already failed as seen, so
+  none of them comes back under Needs you.
+
 ## [0.5.1] — 2026-12-28
 
 ### Security

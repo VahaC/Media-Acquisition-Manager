@@ -210,6 +210,22 @@ describe('downloadsApi', () => {
     expect(getApiErrorMessage(failure)).toBe('This download is already downloaded, so there\'s nothing to stop following.')
   })
 
+  it('settles a failed job with a POST and no body, the id encoded into one path segment, and answers the settled job', async () => {
+    // Arrange
+    const settled = jobOf({ status: 'Failed', failureSettledUtc: '2026-10-02T10:00:00Z' })
+    const requests = respondWith(200, settled)
+
+    // Act
+    const job = await downloadsApi.settle('../settings/x')
+
+    // Assert
+    expect(job).toEqual(settled)
+    expect(requests).toHaveLength(1)
+    expect(requests[0].method).toBe('post')
+    expect(api.getUri(requests[0])).toBe('/api/downloads/..%2Fsettings%2Fx/settle')
+    expect(requests[0].data).toBeUndefined()
+  })
+
   it('reads one job by its id, encoded into one path segment', async () => {
     // Arrange
     const requests = respondWith(200, jobOf({}))

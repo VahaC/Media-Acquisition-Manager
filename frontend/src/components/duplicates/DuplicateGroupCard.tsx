@@ -36,7 +36,7 @@ import { useNarrowScreen } from '@/lib/use-narrow-screen'
 import { useVersionsView } from '@/lib/use-versions-view'
 import { getApiErrorMessage } from '@/lib/utils'
 import '@/styles/library.css' // .library-work-meta, .library-badge-warning — the facts under the heading, the warning badges
-import '@/styles/duplicates.css' // .duplicates-* — the card, its head, badges, view switch, evidence and actions
+import '@/styles/duplicates.css' // .duplicates-* — the card, its head, badges, view switch, actions and evidence
 
 interface DuplicateGroupCardProps {
   group: LibraryDuplicateGroup
@@ -321,87 +321,93 @@ export function DuplicateGroupCard({ group, isOwner, onLeft }: DuplicateGroupCar
               </li>
             ))}
           </ul>
-          {comparable && (
-            <div className="duplicates-view">
-              <SegmentedControl
-                label={t('library:versions.view.label')}
-                options={[
-                  { value: 'rows', label: t('library:versions.view.rows'), title: t('library:versions.view.rowsTitle'), icon: Rows3 },
-                  { value: 'table', label: t('library:versions.view.table'), title: t('library:versions.view.tableTitle'), icon: Table2 },
-                ]}
-                value={view}
-                onChange={setView}
-                showLabels
-              />
-            </div>
-          )}
-          {/* Only a possible match is confirmed or dismissed: the other classes are one by the files' identity,
-              bytes or registry ids, which no one has to confirm. Never a bulk action. */}
-          {group.class === 'Possible' && (
-            <div className="duplicates-actions" role="group" aria-label={t('actions.label')}>
-              {decision === null ? (
-                <>
-                  <ActionButton
-                    icon={CircleCheck}
-                    label={t('actions.confirm')}
-                    pendingLabel={t('actions.confirming')}
-                    title={t('actions.confirmTitle')}
-                    pending={decide.isPending && decide.variables.decision === 'Confirmed'}
-                    disabled={busy}
-                    reason={reason}
-                    onClick={() => void choose('Confirmed')}
+          {/* One row whatever the badges take: on a wide screen the switch and the actions never part. One file's
+              names have no action, so a group of too many to compare has nothing here. */}
+          {(comparable || group.class !== 'SameFile') && (
+            <div className="duplicates-controls">
+              {comparable && (
+                <div className="duplicates-view">
+                  <SegmentedControl
+                    label={t('library:versions.view.label')}
+                    options={[
+                      { value: 'rows', label: t('library:versions.view.rows'), title: t('library:versions.view.rowsTitle'), icon: Rows3 },
+                      { value: 'table', label: t('library:versions.view.table'), title: t('library:versions.view.tableTitle'), icon: Table2 },
+                    ]}
+                    value={view}
+                    onChange={setView}
+                    showLabels
                   />
-                  <ActionButton
-                    icon={EyeOff}
-                    label={t('actions.dismiss')}
-                    pendingLabel={t('actions.dismissing')}
-                    title={t('actions.dismissTitle')}
-                    pending={decide.isPending && decide.variables.decision === 'Dismissed'}
-                    disabled={busy}
-                    reason={reason}
-                    onClick={() => void choose('Dismissed')}
-                  />
-                </>
-              ) : (
-                <ActionButton
-                  icon={Undo2}
-                  label={t('actions.undo')}
-                  pendingLabel={t('actions.undoing')}
-                  title={t('actions.undoTitle')}
-                  pending={undo.isPending}
-                  disabled={busy}
-                  reason={reason}
-                  onClick={() => void forget()}
-                />
+                </div>
               )}
-            </div>
-          )}
-          {/* MAM-40 — copies are kept as they are, or Undo once kept; each file has its own Remove below. Not red:
-              nothing moves. */}
-          {copies && (
-            <div className="duplicates-actions" role="group" aria-label={t('actions.labelCopies')}>
-              {decision === null ? (
-                <ActionButton
-                  icon={CopyCheck}
-                  label={t(group.files.length > 2 ? 'actions.keepAll' : 'actions.keepBoth')}
-                  pendingLabel={t('actions.keeping')}
-                  title={t('actions.keepTitle')}
-                  pending={decide.isPending}
-                  disabled={busy}
-                  reason={reason}
-                  onClick={() => void choose('Dismissed')}
-                />
-              ) : (
-                <ActionButton
-                  icon={Undo2}
-                  label={t('actions.undo')}
-                  pendingLabel={t('actions.undoing')}
-                  title={t('actions.undoKeptTitle')}
-                  pending={undo.isPending}
-                  disabled={busy}
-                  reason={reason}
-                  onClick={() => void forget()}
-                />
+              {/* Only a possible match is confirmed or dismissed: the other classes are one by the files'
+                  identity, bytes or registry ids, which no one has to confirm. Never a bulk action. */}
+              {group.class === 'Possible' && (
+                <div className="duplicates-actions" role="group" aria-label={t('actions.label')}>
+                  {decision === null ? (
+                    <>
+                      <ActionButton
+                        icon={CircleCheck}
+                        label={t('actions.confirm')}
+                        pendingLabel={t('actions.confirming')}
+                        title={t('actions.confirmTitle')}
+                        pending={decide.isPending && decide.variables.decision === 'Confirmed'}
+                        disabled={busy}
+                        reason={reason}
+                        onClick={() => void choose('Confirmed')}
+                      />
+                      <ActionButton
+                        icon={EyeOff}
+                        label={t('actions.dismiss')}
+                        pendingLabel={t('actions.dismissing')}
+                        title={t('actions.dismissTitle')}
+                        pending={decide.isPending && decide.variables.decision === 'Dismissed'}
+                        disabled={busy}
+                        reason={reason}
+                        onClick={() => void choose('Dismissed')}
+                      />
+                    </>
+                  ) : (
+                    <ActionButton
+                      icon={Undo2}
+                      label={t('actions.undo')}
+                      pendingLabel={t('actions.undoing')}
+                      title={t('actions.undoTitle')}
+                      pending={undo.isPending}
+                      disabled={busy}
+                      reason={reason}
+                      onClick={() => void forget()}
+                    />
+                  )}
+                </div>
+              )}
+              {/* MAM-40 — copies are kept as they are, or Undo once kept; each file has its own Remove below. Not
+                  red: nothing moves. */}
+              {copies && (
+                <div className="duplicates-actions" role="group" aria-label={t('actions.labelCopies')}>
+                  {decision === null ? (
+                    <ActionButton
+                      icon={CopyCheck}
+                      label={t(group.files.length > 2 ? 'actions.keepAll' : 'actions.keepBoth')}
+                      pendingLabel={t('actions.keeping')}
+                      title={t('actions.keepTitle')}
+                      pending={decide.isPending}
+                      disabled={busy}
+                      reason={reason}
+                      onClick={() => void choose('Dismissed')}
+                    />
+                  ) : (
+                    <ActionButton
+                      icon={Undo2}
+                      label={t('actions.undo')}
+                      pendingLabel={t('actions.undoing')}
+                      title={t('actions.undoKeptTitle')}
+                      pending={undo.isPending}
+                      disabled={busy}
+                      reason={reason}
+                      onClick={() => void forget()}
+                    />
+                  )}
+                </div>
               )}
             </div>
           )}

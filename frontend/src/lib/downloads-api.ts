@@ -90,4 +90,13 @@ export const downloadsApi = {
    */
   cancel: async (id: string): Promise<DownloadJob> =>
     (await api.post<DownloadJob>(`${BASE_URL}/${encodeURIComponent(id)}/cancel`)).data,
+
+  /**
+   * `POST /api/downloads/{id}/settle`: the user has seen why the download failed, so its job moves from
+   * Needs you to Finished. 200 with the job, still `Failed`, now with its `failureSettledUtc`; the same
+   * answer for one settled before. A bare 404 for another user's job or none; 409 `{ error }` for a job
+   * that didn't fail.
+   */
+  settle: async (id: string): Promise<DownloadJob> =>
+    (await api.post<DownloadJob>(`${BASE_URL}/${encodeURIComponent(id)}/settle`)).data,
 }

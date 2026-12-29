@@ -149,4 +149,12 @@ public class DownloadJobEntity : AuditableEntity
     /// right after its client's type is gone. <c>null</c> for a job of an older build, which only knew categories.
     /// </summary>
     public DownloadDestinationKind? DestinationKind { get; set; }
+
+    /// <summary>
+    /// When its sender filed the failed job away, so it waits for them no longer
+    /// (<see cref="DownloadJobView.NeedsYou"/>); <c>null</c> until then, and for a job that didn't fail. The job stays
+    /// <see cref="DownloadJobStatus.Failed"/>, with its <see cref="Error"/>. A job that had failed before this was kept
+    /// counts as filed away: the migration set it.
+    /// </summary>
+    public DateTime? FailureSettledUtc { get; set; }
 }

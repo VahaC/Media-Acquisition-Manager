@@ -25,7 +25,8 @@ public sealed class DownloadJobDataFactory(ApplicationDbContext db, TimeProvider
         Message? blockReason = null,
         DownloadJobErrorOrigin? blockReasonOrigin = null,
         DownloadOverwriteCheck? overwriteCheck = null,
-        DownloadDestinationKind? destinationKind = null)
+        DownloadDestinationKind? destinationKind = null,
+        DateTime? failureSettledUtc = null)
     {
         // Read from the mapping itself, so the copied values are the ones a test can later see
         // outliving it.
@@ -58,6 +59,7 @@ public sealed class DownloadJobDataFactory(ApplicationDbContext db, TimeProvider
             DestinationName = destination?.Name,
             ClientDestinationKey = destination?.ClientDestinationKey,
             DestinationKind = destinationKind,
+            FailureSettledUtc = failureSettledUtc,
             Status = status,
             StatusChangedUtc = now,
             CreatedUtc = now,

@@ -81,6 +81,28 @@ export const useSendDownload = () => {
   })
 }
 
+/** The counts every page of the list carries. */
+type JobCounts = Pick<DownloadJobList, 'needsYouCount' | 'inProgressCount'>
+
+/** How often the counts in the header are asked for again: they only say that a page is worth opening. */
+const JOB_COUNTS_POLL_MS = 30_000
+
+/**
+ * How many of the caller's jobs wait for them and how many the app still works on, for the
+ * header's Jobs link and the home page. The server counts both with any page of the list, so the
+ * shortest page is asked for. A send, a cancel or an action on a replacement asks again at once, and
+ * every page of the list a screen loads brings its own counts here (useDownloadJobs).
+ */
+export const useJobCounts = (enabled = true) =>
+  useQuery({
+    queryKey: qk.downloads.jobs.counts,
+    queryFn: async () => countsOf(await downloadsApi.list({ page: 1, pageSize: 1 })),
+    enabled,
+    refetchInterval: JOB_COUNTS_POLL_MS,
+  })
+
+const countsOf = ({ needsYouCount, inProgressCount }: DownloadJobList): JobCounts => ({ needsYouCount, inProgressCount })
+
 /**
  * MAM-14 — one page of the caller's own jobs, filtered and paged by the server. The previous page
  * stays on screen while the next one loads. Asked again every 2 s while the page shows a job the
@@ -98,6 +120,9 @@ export const useSendDownload = () => {
  * MAM-41 — asked by the Jobs page's tab (`view`). The previous page stays on screen only for another
  * page of the same tab: another tab says Loading… rather than show the last tab's jobs, or its empty
  * sentence, under its own name — as the Duplicates page's tabs do (useLibraryDuplicates).
+ *
+ * Each answer's counts replace the header's (useJobCounts), whose own timer is slower: a download that
+ * failed would otherwise be counted by the page's tab and not by the link to it for up to half a minute.
  */
 export const useDownloadJobs = (query: DownloadJobsQuery) => {
   const queryClient = useQueryClient()
@@ -107,6 +132,7 @@ export const useDownloadJobs = (query: DownloadJobsQuery) => {
       const next = await downloadsApi.list(query)
       // As useDownloadJob: a poll cancelled by a newer request never commits its answer.
       if (signal.aborted) return next
+      queryClient.setQueryData<JobCounts>(qk.downloads.jobs.counts, countsOf(next))
       const previous = queryClient.getQueryData<DownloadJobList>(qk.downloads.jobs.list(query))
       if (previous !== undefined) askAgainForChangedReplacements(queryClient, previous.items, next.items)
       return next
@@ -239,8 +265,24 @@ export const useDownloadJobFiles = (id: string, query: DownloadJobFilesQuery) =>
 export const useCancelDownload = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationKey: qk.actions.cancelJob,
+    mutationKey: qk.actions.job,
     mutationFn: (id: string) => downloadsApi.cancel(id),
+    networkMode: 'always',
+    onSuccess: (job) => queryClient.setQueryData<DownloadJob>(qk.downloads.jobs.detail(job.id), job),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: qk.downloads.jobs.all }),
+  })
+}
+
+/**
+ * Moves one of the caller's failed jobs from Needs you to Finished. As a cancel, the answer replaces the
+ * cached job at once, every list, count and job is then asked for again whatever the answer, and the
+ * mutation stays pending until they are back; it is sent even while the browser says it is offline.
+ */
+export const useSettleDownload = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: qk.actions.job,
+    mutationFn: (id: string) => downloadsApi.settle(id),
     networkMode: 'always',
     onSuccess: (job) => queryClient.setQueryData<DownloadJob>(qk.downloads.jobs.detail(job.id), job),
     onSettled: () => queryClient.invalidateQueries({ queryKey: qk.downloads.jobs.all }),
@@ -257,7 +299,7 @@ function replacementIdOf(variables: unknown): string | null {
 
 /**
  * MAM-27 — whether an action on the job `jobId`, or on the replacement `replacementId` it carries, is
- * on its way, whichever button sent it: a Jobs row's Cancel job, Retry and Keep both, or a Drop from
+ * on its way, whichever button sent it: a Jobs row's Cancel job, Move to Finished, Retry and Keep both, or a Drop from
  * the Copies opened under it. The row holds every other one meanwhile — one busy flag, as the job's
  * page's Replacement section has —, as a second would be refused, or act on a replacement the first
  * just changed (a Retry that goes first sends a copy the owner was dropping back to the check).
@@ -265,10 +307,10 @@ function replacementIdOf(variables: unknown): string | null {
  * opens.
  */
 export const useJobActionsPending = (jobId: string, replacementId: string | null) => {
-  const cancelling = useIsMutating({ mutationKey: qk.actions.cancelJob, predicate: (mutation) => mutation.state.variables === jobId })
-  const acting = useIsMutating({
+  const onJob = useIsMutating({ mutationKey: qk.actions.job, predicate: (mutation) => mutation.state.variables === jobId })
+  const onReplacement = useIsMutating({
     mutationKey: qk.actions.replacement,
     predicate: (mutation) => replacementId !== null && replacementIdOf(mutation.state.variables) === replacementId,
   })
-  return cancelling + acting > 0
+  return onJob + onReplacement > 0
 }

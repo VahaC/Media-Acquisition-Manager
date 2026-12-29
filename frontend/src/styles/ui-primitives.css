@@ -95,7 +95,7 @@
 }
 
 .ui-button-link {
-  color: var(--primary);
+  color: var(--text-link);
   text-underline-offset: 4px;
 }
 
@@ -129,10 +129,10 @@
 .ui-button-danger {
   border-color: transparent;
   background: transparent;
-  color: var(--destructive);
+  color: var(--text-danger);
 }
 .ui-button-danger:hover {
-  color: var(--destructive);
+  color: var(--text-danger);
   background: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
@@ -422,7 +422,7 @@
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 .ui-menu-item:disabled { opacity: .5; cursor: not-allowed; }
-.ui-menu-item--danger { color: var(--destructive); }
+.ui-menu-item--danger { color: var(--text-danger); }
 .ui-menu-item--danger:hover:not(:disabled) {
   background: color-mix(in oklab, var(--destructive) 10%, transparent);
 }

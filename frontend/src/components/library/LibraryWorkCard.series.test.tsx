@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import type { LibraryWork } from '@/lib/types'
 import { aliens, tomAndJerryKids, yellowstone } from '@/test/library'
@@ -6,14 +6,16 @@ import { aliens, tomAndJerryKids, yellowstone } from '@/test/library'
 // MAM-32 — a series and an episode of no series as Library cards. Opening a season asks the server,
 // which SeriesSeasons.test.tsx covers; these cards are only looked at.
 
-function renderCard(work: LibraryWork) {
+/** The card of `work`, opened by its button: the seasons or the versions, and the ids, are inside. */
+function renderOpen(work: LibraryWork) {
   render(<LibraryWorkCard work={work} />)
+  fireEvent.click(screen.getByRole('button', { name: work.title ?? 'Unknown title' }))
   return screen.getByRole('article')
 }
 
-/** The badges of the card's identifiers list, as text. */
-const badges = () =>
-  within(screen.getByRole('list', { name: 'Identifiers' })).getAllByRole('listitem').map((item) => item.textContent)
+/** The badges of the card's list named `name` ("Identifiers", "Warnings"), as text. */
+const badges = (name: string) =>
+  within(screen.getByRole('list', { name })).getAllByRole('listitem').map((item) => item.textContent)
 
 describe('LibraryWorkCard of a series or an episode', () => {
   beforeEach(() => {
@@ -25,7 +27,7 @@ describe('LibraryWorkCard of a series or an episode', () => {
     const work = yellowstone
 
     // Act
-    const card = renderCard(work)
+    const card = renderOpen(work)
 
     // Assert
     expect(card).toHaveAccessibleName('Єллоустоун')
@@ -33,15 +35,16 @@ describe('LibraryWorkCard of a series or an episode', () => {
     expect(within(card).getByText('Original title: Yellowstone')).toBeInTheDocument()
     expect(within(card).getByText('2018')).toBeInTheDocument()
     expect(within(card).getByText('From Home Jellyfin')).toBeInTheDocument()
-    expect(badges()).toEqual(['IMDb tt4236770', 'TVDB 341164', 'No TMDb TV id'])
+    expect(badges('Identifiers')).toEqual(['IMDb tt4236770', 'TVDB 341164'])
+    expect(badges('Warnings')).toEqual(['No TMDb TV id'])
   })
 
-  it('lists a series\' seasons in place of versions, each with its episode count and closed', () => {
+  it('shows a series\' seasons on the one press that opens it, in place of versions, each with its episode count and closed', () => {
     // Arrange
     const work = yellowstone
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     const seasons = within(screen.getByRole('list', { name: 'Seasons' })).getAllByRole('button')
@@ -61,7 +64,7 @@ describe('LibraryWorkCard of a series or an episode', () => {
     const work: LibraryWork = { ...yellowstone, seasons: [] }
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('No episodes reported.')).toBeInTheDocument()
@@ -73,29 +76,29 @@ describe('LibraryWorkCard of a series or an episode', () => {
     const work = tomAndJerryKids
 
     // Act
-    const card = renderCard(work)
+    const card = renderOpen(work)
 
     // Assert
     expect(card).toHaveAccessibleName('Tom & Jerry Kids')
     expect(within(card).getByText('Season 1 · Episode 4')).toBeInTheDocument()
     expect(within(card).queryByText('Series')).not.toBeInTheDocument()
-    expect(badges()).toEqual(['No IMDb id', 'No TVDB id'])
+    expect(badges('Warnings')).toEqual(['No IMDb id', 'No TVDB id'])
   })
 
-  it('offers no table for more versions than it compares, and lists them as rows though the table is chosen', () => {
+  it('offers no table for more versions than it compares, and lists the first of them as rows though the table is chosen', () => {
     // Arrange — seven copies; the table compares two to six. The table is this browser's choice, so
     // the rows come from the count alone.
     localStorage.setItem('mam:versionsView', 'table')
     const work = tomAndJerryKids
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.queryByRole('radiogroup', { name: 'Show versions as' })).not.toBeInTheDocument()
     expect(screen.queryByRole('table', { name: 'Versions' })).not.toBeInTheDocument()
     const list = screen.getByRole('list', { name: 'Versions' })
-    expect(within(list).getAllByRole('button')).toHaveLength(7)
+    expect(within(list).getAllByRole('button')).toHaveLength(5)
   })
 
   it('still offers the table for six versions, and shows it when it is chosen', () => {
@@ -104,7 +107,7 @@ describe('LibraryWorkCard of a series or an episode', () => {
     const work: LibraryWork = { ...tomAndJerryKids, versions: tomAndJerryKids.versions.slice(0, 6) }
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByRole('radiogroup', { name: 'Show versions as' })).toBeInTheDocument()
@@ -116,7 +119,7 @@ describe('LibraryWorkCard of a series or an episode', () => {
     const work = aliens
 
     // Act
-    const card = renderCard(work)
+    const card = renderOpen(work)
 
     // Assert
     expect(within(card).queryByText('Series')).not.toBeInTheDocument()

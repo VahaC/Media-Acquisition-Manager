@@ -81,6 +81,10 @@
      (#131313), short of the 4.5:1 WCAG AA wants for text, so .dark sets a lighter red. Fills and
      borders keep --destructive. */
   --text-danger: var(--destructive);
+  /* The colour of a link's words. --primary reads 6.29:1 on the white card, but the dark one (#6366f1)
+     only 4.16:1 on the dark card, short of the same 4.5:1, so .dark sets a lighter indigo. Fills, icons
+     and borders keep --primary. */
+  --text-link: var(--primary);
 }
 
 .dark {
@@ -125,6 +129,8 @@
   --tint-warning-border: color-mix(in oklab, var(--status-attention) 55%, transparent);
   /* red-400: 6.72:1 on the dark card, where --destructive reaches 3.85:1. */
   --text-danger: #f87171;
+  /* indigo-400, the dark --primary-hover: 6.2:1 on the dark card, where --primary reaches 4.16:1. */
+  --text-link: #818cf8;
 }
 
 html {

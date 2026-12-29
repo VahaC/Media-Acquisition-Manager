@@ -10,7 +10,8 @@ import { quarantinedCopies } from '@/lib/replacement-details'
 import { replacementsApi } from '@/lib/replacements-api'
 import type { DownloadJobReplacement } from '@/lib/types'
 import { getApiErrorMessage } from '@/lib/utils'
-import '@/styles/settings-list.css' // .settings-actions .label-text — the label that hides on a phone
+import '@/styles/settings-list.css' // .settings-actions — the row of actions it stands in
+import '@/styles/jobs.css' // .jobs-actions — its label stays on a phone
 
 interface RestoreButtonProps {
   /** The replacement the row's job carries, as the list last answered it. */

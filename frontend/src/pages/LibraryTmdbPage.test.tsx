@@ -338,6 +338,9 @@ describe('LibraryTmdbPage', () => {
     // Assert
     expect(sentence).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Update Jellyfin' })).not.toBeInTheDocument()
+    expect(libraryLinksApi.catchUp).not.toHaveBeenCalled()
+    expect(libraryLinksApi.links).not.toHaveBeenCalled()
     expect(libraryLinksApi.latestRun).not.toHaveBeenCalled()
     expect(libraryLinksApi.queue).not.toHaveBeenCalled()
   })

@@ -104,6 +104,17 @@
     "keep": "Keep following"
   },
   "actionFailed": "Could not cancel this job. Reload the page and try again.",
+  "findRelease": {
+    "action": "Find another release",
+    "title": "Search for “{{text}}”"
+  },
+  "settle": {
+    "action": "Move to Finished",
+    "pending": "Moving…",
+    "title": "You've seen why it failed: list it under Finished instead of Needs you",
+    "done": "Moved to Finished.",
+    "failed": "Could not move this job to Finished. Reload the page and try again."
+  },
   "oldCopies": {
     "title": "Replacement",
     "notOwner": "Only the installation owner sees a replacement's copies and checks, and retries, cancels or drops them.",

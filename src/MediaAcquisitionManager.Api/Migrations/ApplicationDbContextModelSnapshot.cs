@@ -939,6 +939,9 @@ namespace MediaAcquisitionManager.Api.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("FailureSettledUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("InfoHashV1")
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");

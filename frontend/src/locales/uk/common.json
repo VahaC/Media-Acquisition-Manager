@@ -19,13 +19,18 @@
     "duplicates": "Дублікати",
     "recommendations": "Рекомендації",
     "jobs": "Завдання",
+    "jobsWaiting_one": "Завдання, {{value}} чекає на вас",
+    "jobsWaiting_few": "Завдання, {{value}} чекають на вас",
+    "jobsWaiting_many": "Завдання, {{value}} чекають на вас",
+    "jobsWaiting_other": "Завдання, {{value}} чекають на вас",
+    "countOver": "{{value}}+",
     "integrations": "Інтеграції",
     "destinations": "Місця збереження",
     "mediaFolders": "Теки з медіафайлами",
     "users": "Користувачі"
   },
   "headerSearch": {
-    "placeholder": "Пошук фільму чи серіалу за назвою, наприклад Інтерстеллар (2014)",
+    "placeholder": "Інтерстеллар (2014)",
     "hint": "Натисніть /, щоб перейти до пошуку",
     "key": "/"
   },

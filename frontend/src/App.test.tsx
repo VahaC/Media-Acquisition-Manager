@@ -32,6 +32,7 @@ vi.mock('@/lib/destinations-api')
 vi.mock('@/lib/downloads-api')
 vi.mock('@/lib/duplicates-api')
 vi.mock('@/lib/health-api')
+vi.mock('@/lib/integrations-api')
 vi.mock('@/lib/library-api')
 vi.mock('@/lib/library-links-api')
 vi.mock('@/lib/profile-api')
@@ -79,7 +80,8 @@ describe('App', () => {
     // Assert
     expect(screen.getByRole('link', { name: `Media Acquisition Manager ${version}` })).toHaveAttribute('href', '/')
     expect(screen.getByText(version)).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Service status' })).toBeInTheDocument()
+    // The file's first page loads its code here, which beside the server's tests has taken past the usual 4 s.
+    expect(await screen.findByRole('heading', { name: 'Service status' }, { timeout: 8_000 })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Signed in as vasyl' })).toBeInTheDocument()
   })
 
@@ -209,7 +211,9 @@ describe('App', () => {
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: downloadingJob.releaseTitle })).toBeInTheDocument()
     expect(window.location.pathname).toBe(`/jobs/${downloadingJob.id}`)
-    expect(downloadsApi.list).toHaveBeenCalledExactlyOnceWith({ view: undefined, page: 1, pageSize: 25 })
+    // The home page and the header ask for jobs as well, for a few at most.
+    expect(vi.mocked(downloadsApi.list).mock.calls.filter(([query]) => query.pageSize === 25))
+      .toEqual([[{ view: undefined, page: 1, pageSize: 25 }]])
     expect(downloadsApi.get).toHaveBeenCalledExactlyOnceWith(downloadingJob.id)
   })
 
@@ -297,7 +301,9 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Destinations' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/destinations')
     expect(await screen.findByText('In the media library Фільми')).toBeInTheDocument()
-    expect(destinationsApi.list).toHaveBeenCalledExactlyOnceWith({ search: undefined, page: 1, pageSize: 25 })
+    // The home page's setup steps ask for them as well, all at once.
+    expect(vi.mocked(destinationsApi.list).mock.calls.filter(([query]) => query.pageSize === 25))
+      .toEqual([[{ search: undefined, page: 1, pageSize: 25 }]])
   })
 
   it('opens Profile from the user menu of a member', async () => {

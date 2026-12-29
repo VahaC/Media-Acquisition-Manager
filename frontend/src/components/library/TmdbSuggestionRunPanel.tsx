@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert, CircleCheck, Loader2, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Banner } from '@/components/shared/Banner'
@@ -12,15 +12,15 @@ import { useLatestLinkSuggestionRun, useStartLinkSuggestionRun } from '@/lib/que
 import type { LibraryLinkSuggestionRun } from '@/lib/types'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { getApiErrorMessage } from '@/lib/utils'
-import '@/styles/settings-list.css' // .settings-muted — the Loading… line
-import '@/styles/library.css' // .library-sources, .library-source* — the row, its status line and its button, as the Library's sources lay them out
+import '@/styles/run-bar.css' // .run-bar* — the compact bar: the status, the note and the button in one line
+import '@/styles/library.css' // .library-source-status, -actions — the status line and the button's row
 
 /** Date and time without the seconds, as the Library's sync panel shows a run. */
 const INSTANT_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
 /**
- * MAM-34 — how the TMDb suggestions were last prepared, on the TMDb page above its tabs, laid out like
- * the Recommendations page's run panel: one status line, polled while a preparation is under way,
+ * MAM-34 — how the TMDb suggestions were last prepared, on the TMDb page above its tabs, one compact bar
+ * like the Recommendations page's run panel: one status line, polled while a preparation is under way,
  * with Prepare suggestions — Prepare again once there was one —, which searches TMDb anew for every
  * work without an id, disabled with the reason while a preparation is under way. The page is the
  * owner's, and so is the sentence of why a preparation failed (it can name the catalog's address). A
@@ -28,7 +28,6 @@ const INSTANT_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeSt
  */
 export function TmdbSuggestionRunPanel() {
   const { t } = useTranslation(['libraryLinks', 'common'])
-  const titleId = useId()
   const latest = useLatestLinkSuggestionRun()
   const { data, error, isLoading } = latest
   const load = useLoadRetry(latest)
@@ -50,57 +49,56 @@ export function TmdbSuggestionRunPanel() {
   const reason = isSuggestionRunUnderWay(data) ? t('run.underWay') : undefined
 
   return (
-    <section className="ui-card" aria-labelledby={titleId}>
-      <div className="ui-card-header">
-        <h2 id={titleId} className="ui-card-title">{t('run.title')}</h2>
-        <p className="ui-card-description">{t('run.description')}</p>
-      </div>
-      <div className="ui-card-content library-sources">
-        {/* Outside the ternary below, so a failed poll adds a line above the last known status. */}
-        {error && data !== undefined && (
-          <Banner action={<RetryButton onRetry={() => latest.refetch()} />}>
-            {t('run.refreshFailed')}{' '}
-            {getApiErrorMessage(error)}
-          </Banner>
-        )}
-        {load.error ? (
-          <ErrorState title={t('run.loadFailed')} onRetry={load.retry} retrying={load.retrying}>
-            {getApiErrorMessage(load.error)}
-          </ErrorState>
-        ) : isLoading ? (
-          <p className="settings-muted">{t('common:loading')}</p>
-        ) : data !== undefined ? (
-          <div className="library-source">
-            <div className="library-source-body">
-              <RunLine run={data} />
-              {startError && (
-                // `alert`, not the run line's `status`: the refusal answers the click, read out at once.
-                <p role="alert" className="library-source-status" data-status="Failed">
-                  <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{startError}</span>
-                </p>
-              )}
-            </div>
-            <div className="library-source-actions">
-              <DisabledReason reason={reason}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  title={label}
-                  disabled={reason !== undefined || start.isPending}
-                  onClick={() => void prepare()}
-                >
-                  {start.isPending || reason !== undefined
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    : <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                  <span className="label-text">{label}</span>
-                </Button>
-              </DisabledReason>
-            </div>
-          </div>
-        ) : null}
-      </div>
+    <section className="ui-card run-bar" aria-label={t('run.title')}>
+      {/* Outside the ternary below, so a failed poll adds a line above the last known status. */}
+      {error && data !== undefined && (
+        <Banner action={<RetryButton onRetry={() => latest.refetch()} />}>
+          {t('run.refreshFailed')}{' '}
+          {getApiErrorMessage(error)}
+        </Banner>
+      )}
+      {load.error ? (
+        <ErrorState title={t('run.loadFailed')} onRetry={load.retry} retrying={load.retrying}>
+          {getApiErrorMessage(load.error)}
+        </ErrorState>
+      ) : (
+        <div className="run-bar-row">
+          {isLoading ? (
+            <p className="run-bar-note">{t('common:loading')}</p>
+          ) : data !== undefined ? (
+            <>
+              <div className="run-bar-lines">
+                <RunLine run={data} />
+                <p className="run-bar-note">{t('run.description')}</p>
+              </div>
+              <div className="library-source-actions">
+                <DisabledReason reason={reason}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    title={label}
+                    disabled={reason !== undefined || start.isPending}
+                    onClick={() => void prepare()}
+                  >
+                    {start.isPending || reason !== undefined
+                      ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      : <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span className="label-text">{label}</span>
+                  </Button>
+                </DisabledReason>
+              </div>
+            </>
+          ) : null}
+        </div>
+      )}
+      {startError && (
+        // `alert`, not the run line's `status`: the refusal answers the click, read out at once.
+        <p role="alert" className="library-source-status" data-status="Failed">
+          <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{startError}</span>
+        </p>
+      )}
     </section>
   )
 }

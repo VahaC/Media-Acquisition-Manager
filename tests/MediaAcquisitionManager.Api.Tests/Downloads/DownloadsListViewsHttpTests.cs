@@ -15,8 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace MediaAcquisitionManager.Api.Tests.Downloads;
 
 // MAM-41 — the Jobs page's tabs. GET /api/downloads?view= lists only the caller's jobs of one tab, newest first, judged by
-// the server: NeedsYou — the download needs linking, or its replacement waits for review, rests in the quarantine, or is
-// verified while replacement is switched off; InProgress — the download is followed, or its replacement is checked, verified
+// the server: NeedsYou — the download needs linking, it failed and wasn't moved to Finished yet, or its replacement waits
+// for review, rests in the quarantine, or is verified while replacement is switched off; InProgress — the download is followed, or its replacement is checked, verified
 // while the switch is on, moving, being restored or deleted; Finished — everything else. The first that fits wins, so each
 // job is in exactly one. The view combines with the status filter and pages like every list; a value that isn't a view
 // answers 400 with the sentence; a blank one lists every job. Every answer counts the caller's own jobs that need them and
@@ -25,6 +25,9 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
 {
     private const string BaseUrl = "/api/downloads";
     private const string TolokaAddress = "http://prowlarr.test:9696/1/api";
+
+    /// <summary>The failed job of <see cref="Cases"/> its sender moved to Finished.</summary>
+    private const string FiledAway = "Failed, moved to Finished";
 
     /// <summary>
     /// Every case a tab judges, in the order they are planted — oldest first —, each a job of the owner's titled as the
@@ -39,6 +42,7 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         ("Paused", DownloadJobStatus.Paused, null),
         ("Downloaded", DownloadJobStatus.Downloaded, null),
         ("Failed", DownloadJobStatus.Failed, null),
+        (FiledAway, DownloadJobStatus.Failed, null),
         ("Cancelled", DownloadJobStatus.Cancelled, null),
         ("Replacing while downloading", DownloadJobStatus.Downloading, ReplacementJobState.Downloading),
         ("Waiting for review", DownloadJobStatus.Downloaded, ReplacementJobState.NeedsReview),
@@ -87,11 +91,16 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
     // ── each tab ────────────────────────────────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData("NeedsYou", true, 4, 11, new[] { "In the quarantine", "Downloading, waiting for review", "Waiting for review", "Needs linking" })]
+    [InlineData(
+        "NeedsYou",
+        true,
+        6,
+        11,
+        new[] { "Replacement failed", "In the quarantine", "Downloading, waiting for review", "Waiting for review", "Failed", "Needs linking" })]
     [InlineData(
         "InProgress",
         true,
-        4,
+        6,
         11,
         new[]
         {
@@ -101,15 +110,23 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
     [InlineData(
         "Finished",
         true,
-        4,
+        6,
         11,
-        new[] { "Replacement cancelled", "Replacement failed", "Restored", "Completed", "Cancelled", "Failed", "Downloaded" })]
+        new[] { "Replacement cancelled", "Restored", "Completed", "Cancelled", FiledAway, "Downloaded" })]
     // Switched off, a verified replacement waits for the owner to switch it on: nothing moves until he does (ADR 0033).
-    [InlineData("NeedsYou", false, 5, 10, new[] { "Verified", "In the quarantine", "Downloading, waiting for review", "Waiting for review", "Needs linking" })]
+    [InlineData(
+        "NeedsYou",
+        false,
+        7,
+        10,
+        new[]
+        {
+            "Replacement failed", "Verified", "In the quarantine", "Downloading, waiting for review", "Waiting for review", "Failed", "Needs linking",
+        })]
     [InlineData(
         "InProgress",
         false,
-        5,
+        7,
         10,
         new[]
         {
@@ -119,9 +136,9 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
     [InlineData(
         "Finished",
         false,
-        5,
+        7,
         10,
-        new[] { "Replacement cancelled", "Replacement failed", "Restored", "Completed", "Cancelled", "Failed", "Downloaded" })]
+        new[] { "Replacement cancelled", "Restored", "Completed", "Cancelled", FiledAway, "Downloaded" })]
     public async Task List_of_a_view_holds_exactly_the_callers_jobs_of_that_tab_newest_first(
         string view, bool switchedOn, int needsYouCount, int inProgressCount, string[] expected)
     {
@@ -191,9 +208,9 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         var response = await _factory.GetHttpRequest($"{BaseUrl}{query}", _owner.AccessToken);
 
         //Assert
-        // The member's job that needs linking and the one downloading are theirs: never the owner's to count.
+        // The member's job that needs linking, their failed one and the one downloading are theirs: never the owner's to count.
         var list = await ReadListAsync(response, cancellationToken);
-        Assert.Equal((4, 11), (list.NeedsYouCount, list.InProgressCount));
+        Assert.Equal((6, 11), (list.NeedsYouCount, list.InProgressCount));
     }
 
     [Fact]
@@ -211,11 +228,12 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         var finished = await ReadListAsync(await _factory.GetHttpRequest($"{BaseUrl}?view=Finished", _member.AccessToken), cancellationToken);
 
         //Assert
-        // A member's job carries no replacement — only the owner schedules one —, so only a job that needs linking needs them.
-        Assert.Equal(["Member's linking"], needsYou.Items.Select(job => job.ReleaseTitle));
+        // A member's job carries no replacement — only the owner schedules one —, so only a job that needs linking and a
+        // failed one need them.
+        Assert.Equal(["Member's failed", "Member's linking"], needsYou.Items.Select(job => job.ReleaseTitle));
         Assert.Equal(["Member's downloading"], inProgress.Items.Select(job => job.ReleaseTitle));
-        Assert.Equal(["Member's failed"], finished.Items.Select(job => job.ReleaseTitle));
-        Assert.All(new[] { needsYou, inProgress, finished }, list => Assert.Equal((1, 1), (list.NeedsYouCount, list.InProgressCount)));
+        Assert.Equal(["Member's downloaded"], finished.Items.Select(job => job.ReleaseTitle));
+        Assert.All(new[] { needsYou, inProgress, finished }, list => Assert.Equal((2, 1), (list.NeedsYouCount, list.InProgressCount)));
     }
 
     [Fact]
@@ -242,6 +260,9 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
     [InlineData("InProgress", "Downloaded", new[] { "Deleting", "Restoring", "Quarantining", "Inspecting", "Checked next", "Verified" })]
     [InlineData("Finished", "Cancelled", new[] { "Replacement cancelled", "Cancelled" })]
     [InlineData("NeedsYou", "Paused", new string[0])]
+    // A failed job is in the one tab or the other, by whether it was moved to Finished.
+    [InlineData("NeedsYou", "Failed", new[] { "Replacement failed", "Failed" })]
+    [InlineData("Finished", "Failed", new[] { FiledAway })]
     public async Task List_of_a_view_with_a_status_holds_only_the_jobs_both_pick(string view, string status, string[] expected)
     {
         //Arrange
@@ -256,7 +277,7 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         var list = await ReadListAsync(response, cancellationToken);
         Assert.Equal(expected, list.Items.Select(job => job.ReleaseTitle));
         Assert.Equal(expected.Length, list.TotalCount);
-        Assert.Equal((4, 11), (list.NeedsYouCount, list.InProgressCount));
+        Assert.Equal((6, 11), (list.NeedsYouCount, list.InProgressCount));
     }
 
     [Theory]
@@ -278,7 +299,7 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         //Assert
         var list = await ReadListAsync(response, cancellationToken);
         Assert.Equal(expected, list.Items.Select(job => job.ReleaseTitle));
-        Assert.Equal((11, page, 4, 4, 11), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
+        Assert.Equal((11, page, 4, 6, 11), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
     }
 
     [Fact]
@@ -295,7 +316,10 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
         //Assert
         // Each with its replacement's line, the same as GET /api/downloads/{id} answers it.
         Assert.Equal(
-            [(ReplacementJobState?)ReplacementJobState.Quarantined, ReplacementJobState.NeedsReview, ReplacementJobState.NeedsReview, null],
+            [
+                (ReplacementJobState?)ReplacementJobState.Failed, ReplacementJobState.Quarantined, ReplacementJobState.NeedsReview,
+                ReplacementJobState.NeedsReview, null, null,
+            ],
             list.Items.Select(job => job.Replacement?.State));
         foreach (var job in list.Items)
             Assert.Equivalent(job, await ReadJobAsync(job.Id, cancellationToken), strict: true);
@@ -319,7 +343,9 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
 
         //Assert
         var list = await ReadListAsync(response, cancellationToken);
-        Assert.Equal(["In the quarantine", "Downloading, waiting for review", "Waiting for review", "Needs linking"], list.Items.Select(job => job.ReleaseTitle));
+        Assert.Equal(
+            ["Replacement failed", "In the quarantine", "Downloading, waiting for review", "Waiting for review", "Failed", "Needs linking"],
+            list.Items.Select(job => job.ReleaseTitle));
     }
 
     [Theory]
@@ -384,25 +410,33 @@ public sealed class DownloadsListViewsHttpTests : IClassFixture<MediaAcquisition
             await PlantAsync(_owner, title, status, replacement);
     }
 
-    /// <summary>The member's own jobs — one of each tab —, never the owner's to list or count.</summary>
+    /// <summary>The member's own jobs — some of each tab —, never the owner's to list or count.</summary>
     private async Task PlantMembersJobsAsync()
     {
         await PlantAsync(_member, "Member's linking", DownloadJobStatus.NeedsLinking);
         await PlantAsync(_member, "Member's downloading", DownloadJobStatus.Downloading);
         await PlantAsync(_member, "Member's failed", DownloadJobStatus.Failed);
+        await PlantAsync(_member, "Member's downloaded", DownloadJobStatus.Downloaded);
     }
 
     /// <summary>
     /// A job of <paramref name="user"/>'s that sent a release titled <paramref name="title"/> to qBittorrent's Movies, a
     /// second later than the one before, as a pass left it in <paramref name="status"/> — with a replacement in
-    /// <paramref name="replacement"/> when given, as the owner schedules one.
+    /// <paramref name="replacement"/> when given, as the owner schedules one. <see cref="FiledAway"/> was moved to Finished.
     /// </summary>
     private async Task PlantAsync(AuthorizedUser user, string title, DownloadJobStatus status, ReplacementJobState? replacement = null)
     {
         _factory.Time.Advance(TimeSpan.FromSeconds(1));
         var release = await _releases.Create(_toloka, title);
         var db = _factory.Scope.GetRequiredService<ApplicationDbContext>();
-        var job = await new DownloadJobDataFactory(db, _factory.Time).Create(release.Id, _client.Id, _client.Name, _movies.Id, status, user.User.Id);
+        var job = await new DownloadJobDataFactory(db, _factory.Time).Create(
+            release.Id,
+            _client.Id,
+            _client.Name,
+            _movies.Id,
+            status,
+            user.User.Id,
+            failureSettledUtc: title == FiledAway ? _factory.Time.GetUtcNow().UtcDateTime : null);
         if (replacement is { } state)
             await new ReplacementJobDataFactory(db, _factory.Time).Create(job.Id, user.User.Id, state);
     }

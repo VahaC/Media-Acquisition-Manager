@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/lib/format'
@@ -12,9 +12,24 @@ import { libraryIdentifierOf, linkedIdentifierOf, linkedLandingStripling, planet
 
 const setOn = formatDateTime('2026-10-05T18:40:00Z', { dateStyle: 'medium', timeStyle: 'short' })
 
-/** The card's identifier badges, in order, as their text. */
-const idBadges = () =>
-  within(screen.getByRole('list', { name: 'Identifiers' })).getAllByRole('listitem').map((item) => item.textContent)
+/** The card of `work`, opened by its button: the versions and the ids are inside. */
+function renderOpen(work: LibraryWork) {
+  const view = render(<LibraryWorkCard work={work} />)
+  fireEvent.click(screen.getByRole('button', { name: work.title ?? 'Unknown title' }))
+  return view
+}
+
+/** The badges of the card's list named `name`, in order, as their text; none when it has no such list. */
+function badgesOf(name: string) {
+  const list = screen.queryByRole('list', { name })
+  return list === null ? [] : within(list).getAllByRole('listitem').map((item) => item.textContent)
+}
+
+/** The open card's ids. */
+const idBadges = () => badgesOf('Identifiers')
+
+/** What the row warns of, open or closed. */
+const warnings = () => badgesOf('Warnings')
 
 describe('LibraryWorkCard with a TMDb link', () => {
   it('names who set a linked id and when on hover, and TMDb for the IMDb id it gave', () => {
@@ -22,7 +37,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     const work = linkedLandingStripling
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('TMDb 223021')).toHaveAttribute('title', `Set by vasyl on ${setOn}`)
@@ -38,7 +53,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('TMDb 223021')).toHaveAttribute('title', `Set by hand on ${setOn}`)
@@ -53,7 +68,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(idBadges()).toEqual(['TMDb 223021', 'Identified in Jellyfin'])
@@ -68,7 +83,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('From Home Jellyfin')).toBeInTheDocument()
@@ -78,19 +93,49 @@ describe('LibraryWorkCard with a TMDb link', () => {
   it.each([
     [{ writeState: 'Written', identified: true }, 'Identified in Jellyfin'],
     [{ writeState: 'InLibrary', identified: true }, 'Identified in Jellyfin'],
-    [{ writeState: 'Lost' }, 'Jellyfin lost it'],
     [{ writeState: 'KeptInApp' }, 'Kept in the app'],
-    [{ writeState: 'Queued' }, 'Waiting to identify'],
-    [{ writeState: 'Writing' }, 'Identifying…'],
-  ] as const)('shows a link %o as "%s"', (changes, text) => {
+  ] as const)('keeps a settled link %o, "%s", among the ids of the open card', (changes, text) => {
+    // Arrange
+    const work: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ underWay: false, ...changes }) }
+
+    // Act
+    renderOpen(work)
+
+    // Assert
+    expect(idBadges()).toContain(text)
+    expect(warnings()).toEqual([])
+  })
+
+  it.each([
+    [{ writeState: 'Lost', underWay: false }, 'Jellyfin lost it'],
+    [{ writeState: 'Queued', underWay: true }, 'Waiting to identify'],
+    [{ writeState: 'Writing', underWay: true }, 'Identifying…'],
+  ] as const)('shows a link %o as "%s" on the closed card, once', (changes, text) => {
     // Arrange
     const work: LibraryWork = { ...linkedLandingStripling, link: workLinkOf(changes) }
 
     // Act
     render(<LibraryWorkCard work={work} />)
+    const closed = warnings()
+    fireEvent.click(screen.getByRole('button', { name: work.title! }))
 
     // Assert
-    expect(idBadges()).toContain(text)
+    expect(closed).toEqual([text])
+    expect(warnings()).toEqual([text])
+    expect(idBadges()).not.toContain(text)
+  })
+
+  it('says on the closed card that an identification it followed has ended', () => {
+    // Arrange
+    const identifying: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ writeState: 'Writing', identified: false, underWay: true }) }
+    const identified: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ writeState: 'Written', identified: true, underWay: false }) }
+    const { rerender } = render(<LibraryWorkCard work={identifying} />)
+
+    // Act
+    rerender(<LibraryWorkCard work={identified} />)
+
+    // Assert
+    expect(warnings()).toEqual(['Identified in Jellyfin'])
   })
 
   it.each(['Written', 'InLibrary'] as const)('shows a %s link the app never identified as not identified yet, in the warning tone, never as a neutral "In Jellyfin"', (writeState) => {
@@ -99,10 +144,11 @@ describe('LibraryWorkCard with a TMDb link', () => {
     const work: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ writeState, identified: false }) }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('Not identified yet')).toHaveClass('library-badge-warning')
+    expect(warnings()).toEqual(['Not identified yet'])
     expect(idBadges()).not.toContain('In Jellyfin')
   })
 
@@ -111,7 +157,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     const work: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ writeState: 'Writing', underWay: true }) }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const badge = screen.getByText('Identifying…')
@@ -125,7 +171,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     const work: LibraryWork = { ...linkedLandingStripling, link: workLinkOf({ writeState: 'NotWritten', writeError }) }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const badge = screen.getByText('Not identified yet')
@@ -142,10 +188,11 @@ describe('LibraryWorkCard with a TMDb link', () => {
     }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
-    expect(idBadges()).toEqual(['TMDb 999', 'TMDb 223021', 'Jellyfin lost it', 'TMDb ids disagree: 999 in Jellyfin, 223021 linked'])
+    expect(idBadges()).toEqual(['TMDb 999', 'TMDb 223021'])
+    expect(warnings()).toEqual(['Jellyfin lost it', 'TMDb ids disagree: 999 in Jellyfin, 223021 linked'])
   })
 
   it.each([
@@ -171,14 +218,14 @@ describe('LibraryWorkCard with a TMDb link', () => {
     }
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText(line)).toBeInTheDocument()
     expect(idBadges()).toEqual(['Kept in the app'])
   })
 
-  it('shows the actions it is given under the badges, even with no badge to show', () => {
+  it('shows the actions it is given at the end of the closed row, even with no warning to show', () => {
     // Arrange
     const work: LibraryWork = { ...linkedLandingStripling, identifiers: [], missingIdentifiers: [], link: null }
 
@@ -186,7 +233,7 @@ describe('LibraryWorkCard with a TMDb link', () => {
     render(<LibraryWorkCard work={work} actions={<Button type="button">TMDb…</Button>} />)
 
     // Assert
-    expect(screen.queryByRole('list', { name: 'Identifiers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Warnings' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'TMDb…' }).closest('.library-work-side')).not.toBeNull()
   })
 })

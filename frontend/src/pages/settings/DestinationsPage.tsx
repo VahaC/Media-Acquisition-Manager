@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, startTransition, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DestinationDialog } from '@/components/destinations/DestinationDialog'
@@ -14,7 +14,7 @@ import { useAuthStore } from '@/lib/auth-store'
 import { DOWNLOAD_CLIENTS, sharedKindOf } from '@/lib/download-clients'
 import { useDeleteDestination, useDestinations, useIntegrations } from '@/lib/queries'
 import type { Destination, DestinationList, DownloadDestinationKind } from '@/lib/types'
-import { useDebounced } from '@/lib/use-debounced'
+import { useAddressText, useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -23,14 +23,13 @@ import '@/styles/destinations.css' // .destinations-key*, .destinations-saves-to
 
 /** Per device: a phone and a desktop want different page lengths. */
 const PAGE_SIZE_STORAGE_KEY = 'mam:destinations:pageSize'
-const SEARCH_DEBOUNCE_MS = 300
 
 /**
  * MAM-11 — Settings → Destinations, owner-only: where downloads go, searched and paged by the
- * server. Each destination is a category of a download client, never a folder of the app's own
- * (ADR 0010); its row says where that category saves and whether the folder lands in a media library,
- * as the API checked it while answering. One is the default. Add one, edit it, remove it after a
- * confirmation; removing changes nothing in the client.
+ * server, with the search and the page in the address (useListAddress). Each destination is a category
+ * of a download client, never a folder of the app's own (ADR 0010); its row says where that category
+ * saves and whether the folder lands in a media library, as the API checked it while answering. One is
+ * the default. Add one, edit it, remove it after a confirmation; removing changes nothing in the client.
  *
  * MAM-30 — or a folder of a client that saves to folders (Transmission): the column that names the
  * category says Folder when every row on the page is a folder, and "Category or folder" when they
@@ -50,24 +49,16 @@ export function DestinationsPage() {
   const isOwner = useAuthStore((state) => state.user?.isOwner === true)
   const confirm = useConfirm()
   const remove = useDeleteDestination()
-  const [search, setSearch] = useState('')
+  // A different search starts again at page 1 (setValues).
+  const { values, page, setValues, setPage } = useListAddress({ search: '' })
+  // Typing waits for a pause; emptying the box shows every destination at once.
+  const [search, setSearch] = useAddressText(values.search, (text) => setValues({ search: text }))
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  // The page remembers the search it belongs to, so a different search starts again at page 1
-  // without an effect — the idiom of UsersPage.
-  const [paging, setPaging] = useState({ search: '', page: 1 })
   // Open with no destination = Add; with one = Edit that one.
   const [dialog, setDialog] = useState<{ destination?: Destination } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Typing waits for a pause; emptying the box shows every destination at once.
-  const debouncedSearch = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
-  const appliedSearch = search.trim() === '' ? '' : debouncedSearch
-  // MAM-4 — the stored page is reset on every change of the applied search, not only derived: kept,
-  // it came back with an earlier search, which by then could lie past the last page. The derivation
-  // below keeps this discarded render off the stale page.
-  if (paging.search !== appliedSearch) setPaging({ search: appliedSearch, page: 1 })
-  const page = paging.search === appliedSearch ? paging.page : 1
-  const destinations = useDestinations({ search: appliedSearch || undefined, page, pageSize })
+  const destinations = useDestinations({ search: values.search || undefined, page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = destinations
   const load = useLoadRetry(destinations)
   // MAM-31 — asked for the owner only: the API refuses a non-owner the clients as it does the list.
@@ -75,12 +66,18 @@ export function DestinationsPage() {
   const words = wordsOf(clients.data ? sharedKindOf(clients.data.items) : null)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
 
-  const goToPage = (next: number) => setPaging({ search: appliedSearch, page: next })
+  // The last row of a later page removed: show the page before it rather than an empty one.
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
+  // A page past the last one has no rows, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
 
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    goToPage(1)
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   const removeDestination = async (destination: Destination) => {
     const values = { name: destination.name, client: destination.downloadClientName }
@@ -99,8 +96,6 @@ export function DestinationsPage() {
     setActionError(null)
     try {
       await remove.mutateAsync(destination.id)
-      // The last row of a later page is gone: show the page before it rather than an empty one.
-      if (data?.items.length === 1 && page > 1) goToPage(page - 1)
     } catch (e: unknown) {
       setActionError(getApiErrorMessage(e, t('actionFailed')))
     }
@@ -151,11 +146,11 @@ export function DestinationsPage() {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
-      ) : data && data.items.length === 0 && appliedSearch !== '' ? (
+      ) : data && data.items.length === 0 && values.search !== '' ? (
         <div className="settings-empty">
-          <p>{t('noMatch', { search: appliedSearch })}</p>
+          <p>{t('noMatch', { search: values.search })}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>
             {t('clearSearch')}
           </Button>
@@ -197,7 +192,7 @@ export function DestinationsPage() {
             pageSize={pageSize}
             pageSizes={PAGE_SIZES}
             totalCount={data.totalCount}
-            onPage={goToPage}
+            onPage={setPage}
             onPageSize={changePageSize}
           />
         </>

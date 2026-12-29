@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { VersionRows } from '@/components/library/VersionRows'
+import { WorkVersionRows } from '@/components/library/WorkVersionRows'
 import { Banner } from '@/components/shared/Banner'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { ListPager } from '@/components/shared/ListPager'
@@ -26,6 +26,11 @@ interface SeriesSeasonsProps {
   seasons: LibrarySeason[]
   /** The works list's search and filters, which made the counts; none on the Search page. */
   filters?: LibraryEpisodeFilters
+  /**
+   * Shows the episodes of a lone season at once. For a card the person has just opened: a second press on
+   * the only row there is would choose nothing.
+   */
+  openLoneSeason?: boolean
 }
 
 /**
@@ -33,15 +38,18 @@ interface SeriesSeasonsProps {
  * episodes hold them). Each season is a row that says how many episodes it holds and opens to them,
  * a page at a time from the server with the list's own search and filters — a series of 400
  * episodes is never sent whole. An episode shows its number and title, the ids it lacks, and its
- * versions as the Library's rows (VersionRows).
+ * versions as the Library's rows (WorkVersionRows).
  *
- * Collapsed to begin with, and each opens on its own: two seasons can be compared side by side.
+ * Collapsed to begin with (but for `openLoneSeason`), and each opens on its own: two seasons can be
+ * compared side by side.
  */
-export function SeriesSeasons({ seriesId, seasons, filters = {} }: SeriesSeasonsProps) {
+export function SeriesSeasons({ seriesId, seasons, filters = {}, openLoneSeason = false }: SeriesSeasonsProps) {
   const { t } = useTranslation('library')
   const episodesId = useId()
   // By the season's param, which a sync keeps, so a season stays open while the works refresh.
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useState<ReadonlySet<string>>(
+    () => new Set(openLoneSeason && seasons.length === 1 ? [seasonParam(seasons[0].number)] : []),
+  )
 
   const toggle = (key: string) => {
     const next = new Set(open)
@@ -83,7 +91,7 @@ export function SeriesSeasons({ seriesId, seasons, filters = {} }: SeriesSeasons
 
 /**
  * One page of a season's episodes. The page remembers the filters it belongs to, so new filters
- * start again at page 1 without an effect — the idiom of LibraryPage.
+ * start again at page 1 without an effect.
  */
 function SeasonEpisodes({ id, seriesId, season, filters }: {
   id: string
@@ -198,7 +206,7 @@ function EpisodeItem({ episode }: { episode: LibraryWork }) {
       {versions.length === 0 ? (
         <p className="settings-muted">{t('work.noVersions')}</p>
       ) : (
-        <VersionRows versions={versions} />
+        <WorkVersionRows versions={versions} />
       )}
     </article>
   )

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { destinationsApi } from '@/lib/destinations-api'
 import { DOWNLOAD_CLIENTS } from '@/lib/download-clients'
@@ -61,15 +61,27 @@ const categoryLead = 'Where downloads go. Each destination is a category of your
 const folderLead = 'Where downloads go. Each destination is a folder your download client saves to.'
 const neutralLead = 'Where downloads go. Each destination tells your download client where to save a download.'
 
-function renderPage(signedIn: CurrentUser = owner) {
+/**
+ * The address the page is at, so a test can read what the page put there. Not an <output>: its role is the
+ * ok banner's.
+ */
+function Address() {
+  const location = useLocation()
+  return <p title="Address">{location.pathname + location.search}</p>
+}
+
+const address = () => screen.getByTitle('Address').textContent
+
+function renderPage(signedIn: CurrentUser = owner, path = '/settings/destinations') {
   signInAs(signedIn)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <ConfirmProvider>
           <DestinationsPage />
         </ConfirmProvider>
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -329,6 +341,51 @@ describe('DestinationsPage', () => {
       { search: 'mov', page: 1, pageSize: 25 },
     ])
     expect(await screen.findByText('1–25 of 30')).toBeInTheDocument()
+  })
+
+  it('keeps the search and the page in its address, and drops the page with a new search', async () => {
+    // Arrange
+    vi.mocked(destinationsApi.list).mockImplementation(async (query) => destinationsPage(query, [movies], 30))
+    const { user } = renderPage()
+    await screen.findByText('1–25 of 30')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–30 of 30')
+    const secondPage = address()
+
+    // Act
+    await user.type(screen.getByRole('searchbox', { name: 'Search destinations' }), ' ol ')
+
+    // Assert
+    await vi.waitFor(() => expect(address()).toBe('/settings/destinations?search=ol'))
+    expect(secondPage).toBe('/settings/destinations?page=2')
+    // What is being typed stays as typed.
+    expect(screen.getByRole('searchbox', { name: 'Search destinations' })).toHaveValue(' ol ')
+  })
+
+  it('opens on the search and the page its address names, as Back and F5 leave them', async () => {
+    // Arrange
+    vi.mocked(destinationsApi.list).mockImplementation(async (query) => destinationsPage(query, [movies], 30))
+
+    // Act
+    renderPage(owner, '/settings/destinations?search=ol&page=2')
+
+    // Assert
+    expect(await screen.findByText('26–30 of 30')).toBeInTheDocument()
+    expect(vi.mocked(destinationsApi.list).mock.calls.map(([query]) => query)).toEqual([{ search: 'ol', page: 2, pageSize: 25 }])
+    expect(screen.getByRole('searchbox', { name: 'Search destinations' })).toHaveValue('ol')
+  })
+
+  it('moves an address past the last page to it', async () => {
+    // Arrange
+    vi.mocked(destinationsApi.list).mockImplementation(async (query) => destinationsPage(query, query.page === 1 ? [movies] : [], 1))
+
+    // Act
+    renderPage(owner, '/settings/destinations?page=9')
+
+    // Assert
+    expect(await screen.findByText('1–1 of 1')).toBeInTheDocument()
+    expect(address()).toBe('/settings/destinations')
+    expect(lastQuery()).toEqual({ search: undefined, page: 1, pageSize: 25 })
   })
 
   it('remembers the page size on this device', async () => {

@@ -118,6 +118,8 @@ export function jobOf(changes: Partial<DownloadJob>): DownloadJob {
     destinationKind: 'Category',
     createdUtc: '2026-10-02T09:00:00Z',
     statusChangedUtc: '2026-10-02T09:00:01Z',
+    failureSettledUtc: null,
+    searchText: null,
     ...changes,
   }
 }
@@ -134,6 +136,16 @@ export function jobOf(changes: Partial<DownloadJob>): DownloadJob {
 export function sentMinutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString()
 }
+
+/** A download its client refused, still under Needs you: no id in the client, and a search for another release of the film. */
+export const failedJob = jobOf({
+  id: 'd0b10000-0000-4000-8000-000000000004',
+  releaseTitle: 'Дюна / Dune (2021) 2160p',
+  status: 'Failed',
+  clientJobId: null,
+  error: '“Local qBittorrent” already has this torrent, so nothing was sent.',
+  searchText: 'Dune (2021)',
+})
 
 /** The Toloka release downloading in Local qBittorrent, 45.67% through. */
 export const downloadingJob = jobOf({ status: 'Downloading', progress: 0.4567 })

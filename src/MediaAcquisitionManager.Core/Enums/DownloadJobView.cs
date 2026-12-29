@@ -7,7 +7,8 @@ namespace MediaAcquisitionManager.Core.Enums;
 public enum DownloadJobView
 {
     /// <summary>
-    /// Waits for its sender: a download that needs linking, or a replacement waiting for the owner's review, resting in the
+    /// Waits for its sender: a download that needs linking, one that failed until its sender files it away
+    /// (<c>DownloadJobEntity.FailureSettledUtc</c>), or a replacement waiting for the owner's review, resting in the
     /// quarantine until he decides, or verified while replacement is switched off — the mover takes it up only once he
     /// switches it on (ADR 0033).
     /// </summary>

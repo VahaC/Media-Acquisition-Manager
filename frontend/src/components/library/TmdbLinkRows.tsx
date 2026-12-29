@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { startTransition, useState } from 'react'
 import { CircleAlert, Link2, Trash2, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { LinkStateBadge } from '@/components/library/LinkStateBadge'
@@ -13,6 +13,7 @@ import { formatDateTime } from '@/lib/format'
 import { i18n } from '@/lib/i18n'
 import { useLibraryLinkList, useRemoveLibraryLinkById } from '@/lib/queries'
 import type { LibraryLinkRow } from '@/lib/types'
+import { useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -42,7 +43,8 @@ export function TmdbLinkRows({ filter }: { filter: RowsFilter }) {
   const { t } = useTranslation(['libraryLinks', 'common'])
   const confirm = useConfirm()
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  const [page, setPage] = useState(1)
+  // Beside the tab the page put in the address, so Back from a work brings this page of the list back.
+  const { page, setPage } = useListAddress<never>({})
   const list = useLibraryLinkList({ filter, page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = list
   const load = useLoadRetry(list)
@@ -53,12 +55,17 @@ export function TmdbLinkRows({ filter }: { filter: RowsFilter }) {
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
   // A removal can leave fewer links than the page on screen needs: move to the last page there is.
   // Only on this page's own answer, not the one kept on screen while it loads.
-  if (data && !isPlaceholderData && page > pages) setPage(pages)
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
+  // A page past the last one has no rows, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
 
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    setPage(1)
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   const removeRow = async (row: LibraryLinkRow) => {
     const confirmed = await confirm({
@@ -101,7 +108,7 @@ export function TmdbLinkRows({ filter }: { filter: RowsFilter }) {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
       ) : data && data.totalCount === 0 ? (
         <div className="settings-empty">

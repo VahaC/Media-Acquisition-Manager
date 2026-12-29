@@ -267,23 +267,149 @@
   min-width: 0;
 }
 
-@media (min-width: 48.0625rem) {
-  /* A row's buttons side by side: the column grows to hold them rather than stacking them. */
-  .settings-table td.jobs-actions-cell > .settings-actions {
-    flex-wrap: nowrap;
+/* ── the Jobs table's width ── */
+
+/* The Jobs table turns into cards well before the other settings tables (48rem, settings-list.css): four columns and
+   an action column as wide as its longest label. In Ukrainian, the longest of the two languages, the least the owner's
+   table needs is 16rem of release + 184px of download (the progress bar) + 14rem of replacement + 258px for "Видалити
+   стару копію остаточно" = 922px, and at 63rem the page leaves it 942px (24px of padding and a 1px frame a side, and a
+   17px scrollbar). Under that its frame cut the buttons off at the right edge, unseen.
+   Next to each other the longest rows' buttons are 452px (Retry, Keep both and Cancel job: "Повторити", "Залишити
+   обидві", "Скасувати завдання"), which with the rest is 1116px: they wrap until 78rem, where the page leaves 1181px. */
+@media (min-width: 63.0625rem) {
+  /* The last resort for a wider font or a longer label: the table scrolls inside its frame, so nothing is out of reach. */
+  .settings-table-wrap.jobs-table-wrap {
+    overflow-x: auto;
+  }
+
+  .jobs-table td.jobs-release-cell {
+    min-width: 16rem;
+  }
+
+  /* The progress bar's width, bar or not: a page of finished downloads has none, and the release beside them squeezed
+     the column until "Завантажено" broke before its last letter. */
+  .jobs-table > tbody > tr > td.jobs-stacked-cell {
+    min-width: 11.5rem;
   }
 
   /* Room for a short replacement line on one line ("Waits for Jellyfin until 7:04 PM"). */
-  .settings-table td.jobs-replacement-cell {
+  .jobs-table > tbody > tr > td.jobs-replacement-cell {
     min-width: 14rem;
   }
 }
 
-@media (max-width: 48rem) {
-  /* On a phone the title is the card's heading: from the left, with no caption beside it. */
-  .settings-table td.jobs-release-cell {
-    justify-content: flex-start;
+@media (min-width: 78rem) {
+  /* A row's buttons side by side: the column grows to hold them rather than stacking them. */
+  .jobs-table td.jobs-actions-cell > .settings-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+/* settings-list.css's cards, for this table alone: children only, as an open row holds a copies table of its own,
+   which turns into cards at the width every other table does. */
+@media (max-width: 63rem) {
+  .settings-table-wrap.jobs-table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  .jobs-table > thead {
+    display: none;
+  }
+
+  .jobs-table,
+  .jobs-table > tbody > tr {
+    display: block;
+  }
+
+  .jobs-table > tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .jobs-table > tbody > tr {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+  }
+
+  .settings-table.jobs-table > tbody > tr > td {
+    display: flex;
+    padding: 0.375rem 0;
+    border-bottom: 0;
     text-align: left;
+  }
+
+  /* Sentences need the card's whole width: the cell's caption goes above them. The title is the card's heading and
+     has none. */
+  .settings-table.jobs-table > tbody > tr > td.jobs-stacked-cell {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.375rem;
+  }
+
+  .jobs-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .settings-table.jobs-table > tbody > tr > td.jobs-stacked-cell > .jobs-status {
+    max-width: none;
+  }
+
+  .settings-table.jobs-table > tbody > tr > td.jobs-actions-cell {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+  }
+
+  /* An open row and its details are one card: the gap between two cards is taken back, and the details keep the tint
+     that ties them to their row in the wide table. */
+  .jobs-table > tbody > tr.jobs-row-open {
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .jobs-table > tbody > tr.jobs-details-row {
+    margin-top: -0.75rem;
+    padding: 0;
+    border-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .settings-table.jobs-table > tbody > tr.jobs-details-row > td {
+    display: block;
+    padding: 0.75rem;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+  }
+}
+
+@media (max-width: 560px) {
+  /* A job's actions keep their words on a phone, unlike the other settings tables' (settings-list.css): Restore and
+     Delete permanently, or Retry and Keep both, can't be told apart by an icon, and a phone shows no title. Whatever
+     wraps fills its line, so the rows of buttons end at one edge; a label too long for a line of its own breaks. */
+  .settings-actions.jobs-actions .label-text {
+    display: inline;
+  }
+
+  .jobs-actions > *,
+  .jobs-actions > .settings-action-reason > .ui-button {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .jobs-actions .ui-button {
+    height: auto;
+    min-height: 2rem;
+    padding-block: 0.25rem;
+    text-align: center;
+    white-space: normal;
   }
 }
 
@@ -299,24 +425,6 @@
 
   .settings-table td.jobs-stacked-cell > .jobs-status {
     max-width: none;
-  }
-
-  /* MAM-27 — on a phone the Copies panel is no card of its own: its copies are cards already, and a
-     card around cards would take a phone's width twice over. The row goes frameless, and its one cell
-     a plain block — a card's cell lays its children out in a row beside a caption, and it has none.
-     MAM-41 — the same for the details that hold it now. */
-  .settings-table tr.jobs-details-row {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-  }
-
-  .settings-table tr.jobs-details-row > td {
-    display: block;
-    padding: 0;
-    text-align: left;
-    background: none;
   }
 }
 

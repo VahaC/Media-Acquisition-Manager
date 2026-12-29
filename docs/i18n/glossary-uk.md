@@ -232,6 +232,8 @@ requires all four forms.
 | job; Jobs | завдання; Завдання | |
 | Needs you (tab) | Чекають на вас | |
 | in progress; finished; all | виконуються; завершені; усі | |
+| Move to Finished (a failed job) | Перемістити до завершених | One verb for the action in every sentence, «перемістити»; with the tab named, «на вкладку «Завершені»» |
+| Find another release | Знайти інший реліз | |
 | Sending; Submitted; Downloading; Paused; Downloaded; Failed; Cancelled | Надсилається; Передано; Завантажується; Призупинено; Завантажено; Помилка; Скасовано | |
 | needs linking | потрібно зв’язати | |
 | progress | прогрес | |

@@ -16,7 +16,8 @@ public interface IDownloadJobDataFactory
     /// it: the client's id of it, how far the client said it had come, and why it wasn't moving on. Created and
     /// changed at the test clock's now; advance the clock to age it. MAM-24 — and how the overwrite check let it
     /// through before it was sent, when it did. MAM-30 — and what its client's destinations were when it was made, as
-    /// the send snapshots it; none, as a job of an older build has, unless given.
+    /// the send snapshots it; none, as a job of an older build has, unless given. And, for a failed one, when its sender
+    /// moved it to Finished.
     /// </summary>
     Task<DownloadJobEntity> Create(
         Guid releaseId,
@@ -33,7 +34,8 @@ public interface IDownloadJobDataFactory
         Message? blockReason = null,
         DownloadJobErrorOrigin? blockReasonOrigin = null,
         DownloadOverwriteCheck? overwriteCheck = null,
-        DownloadDestinationKind? destinationKind = null);
+        DownloadDestinationKind? destinationKind = null,
+        DateTime? failureSettledUtc = null);
 
     /// <summary>
     /// MAM-14 — gives the job <paramref name="downloadJobId"/> <paramref name="files"/> as its client last listed

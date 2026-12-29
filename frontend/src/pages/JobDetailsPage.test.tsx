@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, getDefaultNormalizer, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { downloadsApi } from '@/lib/downloads-api'
 import { formatDateTime } from '@/lib/format'
+import { useJobCounts } from '@/lib/queries'
 import type { CurrentUser, DownloadJob, DownloadJobFile } from '@/lib/types'
 import { JobDetailsPage } from '@/pages/JobDetailsPage'
 import { apiError, networkError } from '@/test/api-error'
 import { member, owner, signInAs } from '@/test/auth-session'
-import { downloadedJob, downloadingJob, fileOf, filesPage, jobOf, sentMinutesAgo } from '@/test/downloads'
+import { downloadedJob, downloadingJob, failedJob, fileOf, filesPage, jobOf, jobsPage, sentMinutesAgo } from '@/test/downloads'
 import { replacementOf } from '@/test/replacements'
 
 vi.mock('@/lib/downloads-api')
@@ -47,15 +48,35 @@ const fileRowOf = (path: string) => screen
 /** Waits for the files table, once the files have arrived. */
 const filesTable = async () => within(await screen.findByRole('region', { name: 'Files' })).findByRole('table')
 
-function renderAt(path: string, signedIn: CurrentUser = member) {
+/** The page a link led to, by its address. */
+function Elsewhere({ name }: { name: string }) {
+  const { pathname, search } = useLocation()
+  return <p>{name} at {pathname + search}</p>
+}
+
+/** The header's count of the jobs that wait for the user, asked for beside the page. */
+function HeaderStub() {
+  useJobCounts()
+  return null
+}
+
+/** Lets `answer` arrive and the page show it: a query tells the page of its answer in a timer of its own. */
+const arrive = (answer: () => void) => act(async () => {
+  answer()
+  await new Promise((resolve) => { setTimeout(resolve, 10) })
+})
+
+function renderAt(path: string, signedIn: CurrentUser = member, state: unknown = null) {
   signInAs(signedIn)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[{ pathname: path, state }]}>
         <ConfirmProvider>
+          <HeaderStub />
           <Routes>
-            <Route path="jobs" element={<p>Jobs list</p>} />
+            <Route path="jobs" element={<Elsewhere name="Jobs list" />} />
+            <Route path="search" element={<Elsewhere name="Search page" />} />
             <Route path="jobs/:id" element={<JobDetailsPage />} />
           </Routes>
         </ConfirmProvider>
@@ -70,6 +91,7 @@ describe('JobDetailsPage', () => {
     vi.resetAllMocks()
     localStorage.clear()
     serve(downloadingJob)
+    vi.mocked(downloadsApi.list).mockImplementation(async (query) => jobsPage(query, []))
   })
 
   it('shows the job\'s release, where it went, where it stands, how far it got, when, and the client\'s id', async () => {
@@ -304,16 +326,19 @@ describe('JobDetailsPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: downloadingJob.releaseTitle })).toBeInTheDocument()
   })
 
-  it('goes back to the list from the Jobs link', async () => {
+  it.each<[string, unknown, string]>([
+    ['the page of the tab it was opened from', { jobsSearch: '?tab=NeedsYou&page=2' }, '/jobs?tab=NeedsYou&page=2'],
+    ['the list, opened from anywhere else', null, '/jobs'],
+  ])('goes back from the Jobs link to %s', async (_, state, address) => {
     // Arrange
-    const { user } = renderAt(`/jobs/${downloadingJob.id}`)
+    const { user } = renderAt(`/jobs/${downloadingJob.id}`, member, state)
     await screen.findByRole('heading', { level: 1, name: downloadingJob.releaseTitle })
 
     // Act
     await user.click(screen.getByRole('link', { name: 'Jobs' }))
 
     // Assert
-    expect(await screen.findByText('Jobs list')).toBeInTheDocument()
+    expect(await screen.findByText(`Jobs list at ${address}`)).toBeInTheDocument()
   })
 
   it('cancels the job after a confirmation and shows it cancelled, with Cancel gone', async () => {
@@ -392,6 +417,118 @@ describe('JobDetailsPage', () => {
     // Assert
     await screen.findByRole('heading', { level: 1, name: downloadingJob.releaseTitle })
     expect(screen.queryByRole('button', { name: 'Cancel job' }) !== null).toBe(offered)
+  })
+
+  describe('of a download that failed', () => {
+    it('says why, and nothing of files, progress or an id in the client, which it never had', async () => {
+      // Arrange
+      serve(failedJob)
+
+      // Act
+      renderAt(`/jobs/${failedJob.id}`)
+
+      // Assert
+      await screen.findByRole('heading', { level: 1, name: failedJob.releaseTitle })
+      expect(facts()).toEqual([
+        ['Source', 'Toloka'],
+        ['Download client', 'Local qBittorrent'],
+        ['Destination', 'Movies — category “Movies”'],
+        ['Status', `Failed${failedJob.error}`],
+        ['Sent', formatDateTime(failedJob.createdUtc, INSTANT_FORMAT)],
+        ['Status changed', formatDateTime(failedJob.statusChangedUtc, INSTANT_FORMAT)],
+      ])
+      expect(screen.queryByRole('region', { name: 'Files' })).not.toBeInTheDocument()
+      expect(downloadsApi.files).not.toHaveBeenCalled()
+    })
+
+    it('leads to a search for another release of the same work', async () => {
+      // Arrange
+      serve(failedJob)
+      const { user } = renderAt(`/jobs/${failedJob.id}`)
+
+      // Act
+      await user.click(await screen.findByRole('link', { name: 'Find another release' }))
+
+      // Assert
+      expect(await screen.findByText('Search page at /search?q=Dune+%282021%29')).toBeInTheDocument()
+    })
+
+    it('moves it to Finished, says so in a banner that takes the focus, and keeps the search', async () => {
+      // Arrange
+      const settled = { ...failedJob, failureSettledUtc: '2026-10-02T10:00:00Z' }
+      serve(failedJob)
+      vi.mocked(downloadsApi.settle).mockImplementation(async () => {
+        vi.mocked(downloadsApi.get).mockResolvedValue(settled)
+        return settled
+      })
+      const { user } = renderAt(`/jobs/${failedJob.id}`)
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Move to Finished' }))
+
+      // Assert
+      expect(downloadsApi.settle).toHaveBeenCalledExactlyOnceWith(failedJob.id)
+      const banner = await screen.findByRole('status')
+      expect(banner).toHaveTextContent('Moved to Finished.')
+      expect(banner).toHaveFocus()
+      expect(screen.queryByRole('button', { name: 'Move to Finished' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Find another release' })).toBeInTheDocument()
+    })
+
+    it.each<['count' | 'job', 'count' | 'job']>([['job', 'count'], ['count', 'job']])(
+      'gives the banner the focus when the %s answers before the %s, the header asking for its count too', async (first, last) => {
+        // Arrange
+        const settled = { ...failedJob, failureSettledUtc: '2026-10-02T10:00:00Z' }
+        const answers: Record<'count' | 'job', () => void> = { count: () => {}, job: () => {} }
+        serve(failedJob)
+        vi.mocked(downloadsApi.settle).mockImplementation(async () => {
+          vi.mocked(downloadsApi.get).mockReturnValue(new Promise((resolve) => { answers.job = () => resolve(settled) }))
+          vi.mocked(downloadsApi.list).mockImplementation((query) =>
+            new Promise((resolve) => { answers.count = () => resolve(jobsPage(query, [])) }))
+          return settled
+        })
+        const { user } = renderAt(`/jobs/${failedJob.id}`)
+        await user.click(await screen.findByRole('button', { name: 'Move to Finished' }))
+
+        // Act
+        await arrive(() => answers[first]())
+        await arrive(() => answers[last]())
+
+        // Assert
+        expect(screen.getByRole('status')).toHaveFocus()
+      })
+
+    it.each<[string, unknown, string]>([
+      ['the server sentence', apiError(409, 'This download didn\'t fail, so there\'s nothing to move to Finished.'),
+        'This download didn\'t fail, so there\'s nothing to move to Finished.'],
+      ['its own sentence when the API gives none', apiError(500),
+        'Could not move this job to Finished. Reload the page and try again.'],
+    ])('shows %s when the move is refused, and still offers it', async (_, refusal, sentence) => {
+      // Arrange
+      serve(failedJob)
+      vi.mocked(downloadsApi.settle).mockRejectedValue(refusal)
+      const { user } = renderAt(`/jobs/${failedJob.id}`)
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Move to Finished' }))
+
+      // Assert
+      expect(await screen.findByRole('alert')).toHaveTextContent(sentence)
+      expect(await screen.findByRole('button', { name: 'Move to Finished' })).toBeEnabled()
+    })
+
+    it('offers neither for a job that didn\'t fail', async () => {
+      // Arrange
+      serve(downloadedJob)
+
+      // Act
+      renderAt(`/jobs/${downloadedJob.id}`)
+
+      // Assert
+      await screen.findByRole('heading', { level: 1, name: downloadedJob.releaseTitle })
+      expect(screen.queryByRole('link', { name: 'Find another release' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Move to Finished' })).not.toBeInTheDocument()
+    })
   })
 
   describe('while the job is followed', () => {

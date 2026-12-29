@@ -1,11 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import type { LibraryFile, LibraryVersion, LibraryWork } from '@/lib/types'
 import { aliens, aliensInspection, continental, trackOf, unknownWork } from '@/test/library'
 import { windowIs } from '@/test/match-media'
 
-// MAM-16 — a card's versions as the approved layout shows them: rows that open one at a time, or a
+// MAM-16 — an open card's versions as the approved layout shows them: rows that open one at a time, or a
 // table that compares them, picked with a switch shared by every card and kept in this browser.
 
 const [theatricalCut, specialEdition] = aliens.versions
@@ -13,6 +13,13 @@ const [theatricalCut, specialEdition] = aliens.versions
 /** A version of Aliens with its one file changed by `changes`. */
 function withFile(version: LibraryVersion, changes: Partial<LibraryFile>): LibraryVersion {
   return { ...version, files: [{ ...version.files[0], ...changes }] }
+}
+
+/** The card of `work`, opened by its button: the versions and the ids are inside. */
+function renderOpen(work: LibraryWork) {
+  const view = render(<LibraryWorkCard work={work} />)
+  fireEvent.click(screen.getByRole('button', { name: work.title ?? 'Unknown title' }))
+  return view
 }
 
 /** The row of the version labelled `label`, which opens it. */
@@ -46,7 +53,7 @@ describe('LibraryWorkCard versions', () => {
       const work = aliens
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       expect(rowOf('Special Edition')).toHaveAttribute('aria-expanded', 'false')
@@ -62,30 +69,32 @@ describe('LibraryWorkCard versions', () => {
       const work: LibraryWork = { ...aliens, versions: aliens.versions.map((version) => ({ ...version, editionLabel: null })) }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       expect(chipsOf('Version 1')).toEqual(['1080p', 'HEVC', 'SDR', 'UKR · UKR · ENG'])
       expect(rowOf('Version 2')).toHaveTextContent('Not inspected yet')
     })
 
-    it('says why a row has no chips: no path in this app, or a file the app could not read', () => {
+    it('says why a row has no chips: no path in this app, a file that is not there, or one the app could not read', () => {
       // Arrange
       const work: LibraryWork = {
         ...aliens,
         versions: [
           withFile(theatricalCut, { inspection: { status: 'NotFound', problem: null, inspectedUtc: '2026-09-30T08:05:00Z', media: null } }),
           withFile(specialEdition, { appPath: null, pathStatus: 'NotCovered' }),
+          { ...withFile(theatricalCut, { inspection: { status: 'MediaUnreadable', problem: null, inspectedUtc: '2026-09-30T08:05:00Z', media: null } }), id: 'broken', editionLabel: 'Workprint' },
         ],
       }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       expect(rowOf('Special Edition')).toHaveTextContent('No path in this app')
-      expect(rowOf('Theatrical Cut')).toHaveTextContent('Couldn\'t be read')
-      expect(within(rowOf('Theatrical Cut')).getByText('Couldn\'t be read').closest('.library-file-problem')!.querySelector('svg')).not.toBeNull()
+      expect(rowOf('Theatrical Cut')).toHaveTextContent('File not found')
+      expect(rowOf('Workprint')).toHaveTextContent('Couldn\'t be read')
+      expect(within(rowOf('Workprint')).getByText('Couldn\'t be read').closest('.library-file-problem')!.querySelector('svg')).not.toBeNull()
       expect(screen.queryByText('Not inspected yet')).not.toBeInTheDocument()
     })
 
@@ -99,7 +108,7 @@ describe('LibraryWorkCard versions', () => {
       }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       expect(rowOf('Special Edition')).toHaveTextContent(/^Special EditionNo video track18\.27 GiB$/)
@@ -111,7 +120,7 @@ describe('LibraryWorkCard versions', () => {
     it('opens a row to its file: name, folder, app path, facts, and the tracks ffprobe read', async () => {
       // Arrange
       const user = userEvent.setup()
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
 
       // Act
       await user.click(rowOf('Theatrical Cut'))
@@ -132,7 +141,7 @@ describe('LibraryWorkCard versions', () => {
     it('keeps one row open at a time, and closes an open row on a second click', async () => {
       // Arrange
       const user = userEvent.setup()
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
       await user.click(rowOf('Theatrical Cut'))
 
       // Act
@@ -153,7 +162,7 @@ describe('LibraryWorkCard versions', () => {
       const work = continental
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       const versions = screen.getByRole('list', { name: 'Versions' })
@@ -168,7 +177,7 @@ describe('LibraryWorkCard versions', () => {
       const part2: LibraryFile = { ...part1, id: '7a1e0000-0000-4000-8000-000000000031', servicePath: '/media/movies/Alien. Collection/Aliens (1986) - part2.mkv', sizeBytes: 1_073_741_824, inspection: null }
       const work: LibraryWork = { ...aliens, versions: [{ ...theatricalCut, files: [part1, part2] }, specialEdition] }
       const user = userEvent.setup()
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Act
       await user.click(rowOf('Theatrical Cut'))
@@ -185,7 +194,7 @@ describe('LibraryWorkCard versions', () => {
       const work = unknownWork
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       const disc = screen.getByText('Disc').closest('li')!
@@ -200,7 +209,7 @@ describe('LibraryWorkCard versions', () => {
       const work: LibraryWork = { ...unknownWork, versions: [unknownWork.versions[1]] }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       const versions = screen.getByRole('list', { name: 'Versions' })
@@ -216,32 +225,35 @@ describe('LibraryWorkCard versions', () => {
       const work = continental
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       expect(screen.queryByRole('radiogroup', { name: 'Show versions as' })).not.toBeInTheDocument()
     })
 
-    it('offers Rows and Table under the badges, with Rows picked at first', () => {
+    it('offers Rows and Table once in the open card, over the versions, with Rows picked at first', () => {
       // Arrange
       const work = aliens
 
       // Act
       render(<LibraryWorkCard work={work} />)
+      const closed = screen.queryByRole('radiogroup', { name: 'Show versions as' })
+      fireEvent.click(screen.getByRole('button', { name: 'Чужі' }))
 
       // Assert
+      expect(closed).not.toBeInTheDocument()
       const group = screen.getByRole('radiogroup', { name: 'Show versions as' })
       expect(within(group).getByRole('radio', { name: 'Rows' })).toBeChecked()
       expect(within(group).getByRole('radio', { name: 'Table' })).not.toBeChecked()
       expect(within(group).getByTitle('Versions as rows')).toHaveTextContent('Rows')
       expect(within(group).getByTitle('Versions as table')).toHaveTextContent('Table')
-      expect(screen.getByRole('list', { name: 'Identifiers' }).nextElementSibling).toContainElement(group)
+      expect(group.compareDocumentPosition(screen.getByRole('list', { name: 'Versions' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     })
 
     it('shows the table on Table and remembers it in this browser', async () => {
       // Arrange
       const user = userEvent.setup()
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
 
       // Act
       await user.click(screen.getByRole('radio', { name: 'Table' }))
@@ -261,13 +273,13 @@ describe('LibraryWorkCard versions', () => {
       localStorage.setItem('mam:versionsView', stored)
 
       // Act
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
 
       // Assert
       expect(screen.getByRole(role, { name: 'Versions' })).toBeInTheDocument()
     })
 
-    it('switches every card on the page at once', async () => {
+    it('switches every open card on the page at once', async () => {
       // Arrange
       const user = userEvent.setup()
       const second: LibraryWork = { ...aliens, id: '7a1e0000-0000-4000-8000-000000000099', title: 'Чужі 2' }
@@ -277,6 +289,8 @@ describe('LibraryWorkCard versions', () => {
           <LibraryWorkCard work={second} />
         </>,
       )
+      await user.click(screen.getByRole('button', { name: 'Чужі' }))
+      await user.click(screen.getByRole('button', { name: 'Чужі 2' }))
 
       // Act
       await user.click(screen.getAllByRole('radio', { name: 'Table' })[0])
@@ -290,7 +304,7 @@ describe('LibraryWorkCard versions', () => {
       // Arrange
       localStorage.setItem('mam:versionsView', 'table')
       const display = windowIs(true)
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
       const onPhone = screen.queryByRole('table', { name: 'Versions' })
 
       // Act
@@ -306,7 +320,7 @@ describe('LibraryWorkCard versions', () => {
       // Arrange
       localStorage.setItem('mam:versionsView', 'table')
       const display = windowIs(false)
-      render(<LibraryWorkCard work={aliens} />)
+      renderOpen(aliens)
 
       // Act
       act(() => display.resize(true))
@@ -327,7 +341,7 @@ describe('LibraryWorkCard versions', () => {
       const work = aliens
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       const table = screen.getByRole('table', { name: 'Versions' })
@@ -342,7 +356,7 @@ describe('LibraryWorkCard versions', () => {
       const work = aliens
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert — the Theatrical Cut is the second column.
       expect(tableRow('Resolution')[1]).toBe('1920×1040')
@@ -360,7 +374,7 @@ describe('LibraryWorkCard versions', () => {
 
     it('says why the media rows of a file are empty rather than "No audio tracks"', () => {
       // Arrange — the Special Edition is not inspected yet; the run found no app path for one copy
-      // and nothing at the path of another.
+      // nothing at the path of another, and a file it could not read.
       const inspectedUtc = '2026-09-30T08:05:00Z'
       const noAppPath = { status: 'NoAppPath', problem: null, inspectedUtc, media: null } as const
       const notFound = { status: 'NotFound', problem: null, inspectedUtc, media: null } as const
@@ -369,16 +383,17 @@ describe('LibraryWorkCard versions', () => {
         versions: [
           specialEdition,
           { ...withFile(theatricalCut, { appPath: null, pathStatus: 'NotCovered', inspection: noAppPath }), id: 'no-path', editionLabel: 'No path' },
-          { ...withFile(theatricalCut, { inspection: notFound }), id: 'unreadable', editionLabel: 'Unreadable' },
+          { ...withFile(theatricalCut, { inspection: notFound }), id: 'gone', editionLabel: 'Went' },
+          { ...withFile(theatricalCut, { inspection: { ...notFound, status: 'Unreadable' } }), id: 'unreadable', editionLabel: 'Yields nothing' },
         ],
       }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
-      // Assert — columns by label: No path, Special Edition, Unreadable.
+      // Assert — columns by label: No path, Special Edition, Went, Yields nothing.
       for (const header of ['Resolution', 'Video', 'HDR', 'Bit rate', 'Duration', 'Audio', 'Subtitles']) {
-        expect(tableRow(header)).toEqual(['No path in this app', 'Not inspected yet', 'Couldn\'t be read'])
+        expect(tableRow(header)).toEqual(['No path in this app', 'Not inspected yet', 'File not found', 'Couldn\'t be read'])
       }
       expect(screen.queryByText('No audio tracks')).not.toBeInTheDocument()
       expect(screen.queryByText('No subtitles')).not.toBeInTheDocument()
@@ -388,7 +403,7 @@ describe('LibraryWorkCard versions', () => {
       // Arrange — the API keeps an Inspected reading until the next run; the open row shows it too.
       const user = userEvent.setup()
       const work: LibraryWork = { ...aliens, versions: [withFile(theatricalCut, { appPath: null, pathStatus: 'NotCovered' }), specialEdition] }
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
       const table = [tableRow('Resolution')[1], tableRow('Video')[1], tableRow('Audio')[1]]
 
       // Act
@@ -412,7 +427,7 @@ describe('LibraryWorkCard versions', () => {
       }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert — Special Edition first.
       expect(tableRow('Resolution')).toEqual(['No video track', 'Unknown'])
@@ -432,7 +447,7 @@ describe('LibraryWorkCard versions', () => {
       const work: LibraryWork = { ...aliens, versions: [{ ...theatricalCut, files: [part1, part2] }, { ...specialEdition, files: [] }] }
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert — Special Edition, without a file, first.
       expect(tableRow('Size')).toEqual(['Unknown', '14.83 GiB'])
@@ -448,7 +463,7 @@ describe('LibraryWorkCard versions', () => {
       const work = aliens
 
       // Act
-      render(<LibraryWorkCard work={work} />)
+      renderOpen(work)
 
       // Assert
       const caption = screen.getByText('Size and file come from Jellyfin; every other value was read from the file by ffprobe.')

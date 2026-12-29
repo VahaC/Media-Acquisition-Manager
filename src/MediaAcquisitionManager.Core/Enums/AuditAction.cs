@@ -414,4 +414,8 @@ public enum AuditAction
     /// per token a minute, so a script refused in a loop can't flood the trail; the log has a line for every refusal. Its
     /// actor the token's user, its target the token.</summary>
     PersonalAccessTokenRefused = 79,
+
+    /// <summary>A user filed a failed download job of theirs away, so it waits for them no longer (its
+    /// <c>FailureSettledUtc</c> set). Its actor the user, its target the job.</summary>
+    DownloadFailureSettled = 80,
 }

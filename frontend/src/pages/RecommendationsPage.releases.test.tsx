@@ -2,19 +2,25 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { downloadsApi } from '@/lib/downloads-api'
 import { profileApi } from '@/lib/profile-api'
 import { recommendationsApi } from '@/lib/recommendations-api'
+import { replacementsApi } from '@/lib/replacements-api'
 import { searchApi } from '@/lib/search-api'
 import type { Recommendation, SearchResponse } from '@/lib/types'
 import { RecommendationsPage } from '@/pages/RecommendationsPage'
 import { apiError } from '@/test/api-error'
 import { owner, signInAs } from '@/test/auth-session'
+import { localClient, optionsOf, overwriteOf } from '@/test/downloads'
 import { allTabsOn, guardians, listOf, martian, runOf, yellowstone } from '@/test/recommendations'
+import { optionsUnavailable } from '@/test/replacements'
 import { aliensSearch, otherUhd, releasesPage, searchId, searchOf, tolokaRemux } from '@/test/search'
 
 vi.mock('@/lib/recommendations-api')
 vi.mock('@/lib/profile-api')
 vi.mock('@/lib/search-api')
+vi.mock('@/lib/downloads-api')
+vi.mock('@/lib/replacements-api')
 
 // A recommendation's Releases: the Search page's search and results in a dialog over the whole screen,
 // kept in the address, and the list under it as it was once it closes. SearchPage.test.tsx has what the
@@ -75,6 +81,10 @@ async function openReleases(user: ReturnType<typeof userEvent.setup>, item = gua
   return opened
 }
 
+/** Opens the form that narrows the search in the dialog. */
+const openForm = (user: ReturnType<typeof userEvent.setup>, opened: HTMLElement) =>
+  user.click(within(opened).getByRole('button', { name: 'Narrow' }))
+
 describe('RecommendationsPage releases', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -103,7 +113,7 @@ describe('RecommendationsPage releases', () => {
     expect(address()).toBe(`${LIST}&id=${searchId}`)
   })
 
-  it('takes the focus itself on opening, not the year field, which would bring a phone\'s keyboard up', async () => {
+  it('takes the focus itself on opening, not its first control', async () => {
     // Arrange
     const user = renderPage()
 
@@ -133,7 +143,7 @@ describe('RecommendationsPage releases', () => {
 
     // Assert
     await noDialog()
-    expect(address()).toBe(LIST)
+    expect(address()).toBe(`${LIST}&available=true`)
     expect(screen.getByRole('checkbox', { name: 'Available only' })).toBeChecked()
     expect(recommendationsApi.list).toHaveBeenCalledTimes(2)
     await waitFor(async () => expect(await releasesOf(guardians.title)).toHaveFocus())
@@ -175,6 +185,7 @@ describe('RecommendationsPage releases', () => {
     const user = renderPage()
     const opened = await openReleases(user)
     vi.mocked(searchApi.create).mockResolvedValue(searchOf({ id: narrowedId, year: 1986 }))
+    await openForm(user, opened)
     await user.type(within(opened).getByRole('textbox', { name: 'Year (optional)' }), '1986')
     await user.click(within(opened).getByRole('button', { name: 'Apply' }))
     await waitFor(() => expect(address()).toBe(`${LIST}&id=${narrowedId}`))
@@ -192,6 +203,7 @@ describe('RecommendationsPage releases', () => {
     const user = renderPage()
     const opened = await openReleases(user)
     vi.mocked(searchApi.create).mockResolvedValue(searchOf({ id: narrowedId, year: 1986 }))
+    await openForm(user, opened)
     await user.click(within(opened).getByRole('button', { name: 'Apply' }))
     await waitFor(() => expect(address()).toBe(`${LIST}&id=${narrowedId}`))
 
@@ -237,12 +249,15 @@ describe('RecommendationsPage releases', () => {
     expect(within(opened).getByRole('heading', { level: 3, name: tolokaRemux.title })).toBeInTheDocument()
   })
 
-  it('keeps a show\'s id when its search is narrowed by a season', async () => {
+  it('names a show\'s id, which has no field, and keeps it when its search is narrowed by a season', async () => {
     // Arrange
     vi.mocked(searchApi.create).mockResolvedValueOnce(searchOf({ text: 'Yellowstone', year: 2018, imdbId: null, tmdbTvId: '73586' }))
       .mockResolvedValue(searchOf({ id: narrowedId }))
     const user = renderPage()
     const opened = await openReleases(user, yellowstone)
+    expect(within(within(opened).getByRole('list', { name: 'Narrowed by' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['Year 2018', 'TMDb TV 73586'])
+    await openForm(user, opened)
     await user.type(within(opened).getByRole('textbox', { name: 'Season (optional)' }), '4')
 
     // Act
@@ -285,5 +300,29 @@ describe('RecommendationsPage releases', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: tolokaRemux.title })).not.toBeInTheDocument())
     expect(await dialog()).toBeInTheDocument()
     expect(address()).toBe(`${LIST}&id=${searchId}`)
+  })
+
+  it('goes from a release\'s Details to its Download dialog over it, and back to the row\'s button once that closes', async () => {
+    // Arrange
+    vi.mocked(downloadsApi.options).mockResolvedValue(optionsOf(localClient))
+    vi.mocked(downloadsApi.overwriteCheck).mockResolvedValue(overwriteOf(null))
+    vi.mocked(replacementsApi.options).mockResolvedValue(optionsUnavailable('SwitchedOff'))
+    const user = renderPage()
+    const opened = await openReleases(user)
+    await user.click(within(opened).getByRole('button', { name: 'Details' }))
+    const details = await screen.findByRole('dialog', { name: tolokaRemux.title })
+
+    // Act
+    await user.click(within(details).getByRole('button', { name: 'Download' }))
+
+    // Assert
+    const download = await screen.findByRole('dialog', { name: `Download ${tolokaRemux.title}` })
+    await within(download).findByRole('combobox', { name: 'Download client' })
+    expect(details).not.toBeInTheDocument()
+    expect(download).toContainElement(document.activeElement as HTMLElement)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(download).not.toBeInTheDocument())
+    expect(await dialog()).toBe(opened)
+    await waitFor(() => expect(within(opened).getByRole('button', { name: 'Details' })).toHaveFocus())
   })
 })

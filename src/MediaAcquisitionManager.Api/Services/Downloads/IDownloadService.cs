@@ -6,7 +6,7 @@ namespace MediaAcquisitionManager.Api.Services.Downloads;
 /// Sending a release the person picked to a download client (MAM-13): what it can be sent to, the sending
 /// itself, and the job it made. Every signed-in user sends (MAM-13's decision 1), and only a release of one
 /// of their own searches from the last day — a search is its creator's (ADR 0011). MAM-14 — and the jobs
-/// page: the caller's jobs, a job's files, and stopping following one.
+/// page: the caller's jobs, a job's files, stopping following one, and filing a failed one away.
 /// </summary>
 public interface IDownloadService
 {
@@ -105,4 +105,13 @@ public interface IDownloadService
     /// really take the job, though; a job that can't be cancelled gets the same status a session's cancel gets.
     /// </summary>
     Task<DownloadCancelResult> CancelAsync(Guid jobId, Guid callerUserId, bool mayEndReplacement, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Files the caller's failed job <paramref name="jobId"/> away: from now it is among the finished jobs, not those that
+    /// need the caller (<c>DownloadJobViews</c>), with its audit row, in one transaction. The job stays <c>Failed</c>, and
+    /// nothing is sent to the client. <see cref="DownloadSettleStatus.Settled"/> for one filed away before too, which keeps
+    /// its first time and records nothing more; <see cref="DownloadSettleStatus.NotFound"/> when there is no such job or it
+    /// is another user's; <see cref="DownloadSettleStatus.NotFailed"/>, changing nothing, for a job that didn't fail.
+    /// </summary>
+    Task<DownloadSettleResult> SettleFailureAsync(Guid jobId, Guid callerUserId, CancellationToken cancellationToken = default);
 }

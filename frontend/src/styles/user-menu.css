@@ -42,7 +42,7 @@
   flex-shrink: 0;
   border-radius: var(--radius-pill);
   background: var(--tint-selected);
-  color: var(--primary);
+  color: var(--text-link);
   font-size: 0.75rem;
   font-weight: 600;
 }

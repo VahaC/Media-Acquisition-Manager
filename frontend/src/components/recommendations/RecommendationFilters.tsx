@@ -2,22 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { FilterBar } from '@/components/shared/FilterBar'
 import { SortSelect } from '@/components/shared/SortSelect'
 import { formatNumber } from '@/lib/format'
-import { RECOMMENDATION_SORTS } from '@/lib/recommendations'
+import { RECOMMENDATION_SORTS, type RecommendationFilterValues } from '@/lib/recommendations'
 import type { CatalogWorkKind, RecommendationFacets, RecommendationReasonKind, RecommendationSort } from '@/lib/types'
 import '@/styles/settings-list.css' // .settings-filter — the filters' selects
 import '@/styles/settings-dialog.css' // .settings-check — the Available only box before its label
-
-/** What the toolbar holds. `''` is "not filtered"; the genre and the decade as their option values. */
-export interface RecommendationFilterValues {
-  reason: RecommendationReasonKind | ''
-  /** A catalog genre id. */
-  genreId: string
-  /** The first year of a decade, "1990". */
-  decade: string
-  kind: CatalogWorkKind | ''
-  /** Keeps only the works a release source carries. */
-  available: boolean
-}
 
 interface RecommendationFiltersProps {
   /** What the tab's works offer; each option carries its count. */

@@ -1,6 +1,6 @@
 /* MAM-8 — the Library page: what the shared sheets (settings-list.css for the page frame and states,
-   ui-primitives.css for cards and badges) don't have — the source rows of the sync panel, the work
-   cards' header, versions and files, and a warning tone for badges and lines. Imported by each
+   ui-primitives.css for cards and badges) don't have — the source rows of the sync panel, the works'
+   rows, versions and files, and a warning tone for badges and lines. Imported by each
    component that uses it. Tokens only, so dark mode needs nothing of its own. */
 
 /* ── the sources panel ── */
@@ -105,16 +105,10 @@
   min-width: 0;
 }
 
-/* A button inside a row's lines (Update Jellyfin's "Show them") starts under the text it belongs to; the
-   right edge is for the row's own button beside the lines. */
-.library-source-body > .library-source-actions {
-  justify-content: flex-start;
-}
-
 /* A link inside a sentence. The reset strips every link's colour and underline, and the button-link
    variant carries a button's height and padding, which a line of text can't take. */
 .library-link {
-  color: var(--primary);
+  color: var(--text-link);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -218,7 +212,7 @@
 
 .library-works {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 /* A warning badge: the text stays in the foreground colour, the amber goes to the border and the
@@ -256,50 +250,88 @@ button.library-link {
   cursor: pointer;
 }
 
-/* MAM-16 — a work's card as the approved layout draws it: one grid of the head and the versions,
-   with padding of its own, rather than .ui-card-header over .ui-card-content. Two classes win over
-   `.ui-card` whichever sheet loads first. */
-.ui-card.library-work {
-  display: grid;
-  gap: 0.875rem;
-  padding: 1.25rem 1.5rem;
-}
-
-/* The title block and the badges side by side on a wide screen. */
+/* A work's card is a row that opens (LibraryWorkCard): closed, about 90px, so a screen holds eight of a
+   collection rather than two. The title block takes the row, the warnings and the action its right end.
+   The radius is the card's own inside its border, as a hovered row is filled (below). */
 .library-work-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 0.375rem 1rem;
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
+  border-radius: calc(var(--radius-lg) - 1px);
+  transition: background-color 160ms ease;
+}
+
+/* The open card goes on under it, so only its upper corners are round. */
+.library-work-header:not(:last-child) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The chevron, the poster and the title block: a press anywhere on them opens the card. */
+.library-work-lead {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1.75rem 3rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0 0.625rem;
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* The fill takes the whole row, under the warnings and the action too, so it doesn't read as cut short;
+   not while the pointer is on the action, which doesn't open the card (as .library-version-line). */
+.library-work-header:has(> .library-work-lead:hover) {
+  background: var(--muted);
+}
+
+.library-work-toggle {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.library-work-lead:hover .library-work-toggle {
+  color: var(--foreground);
+}
+
+.library-work-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .library-work-heading {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.1875rem;
   min-width: 0;
 }
 
-/* MAM-35 — the work's poster beside its title block only, at the size a recommendation card gives it:
-   the badges keep the header's right edge, the versions, table and seasons the card's whole width.
-   It stays a row when the header stacks at 48rem (below): the poster beside the title, the badges
-   under both. */
-.library-work-lead {
-  display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
-  align-items: start;
-  gap: 0.75rem 1rem;
-  min-width: 0;
+/* Beside a poster taller than its two or three lines. */
+.library-work-lead > .library-work-heading {
+  align-self: center;
+}
+
+/* MAM-35 — the work's own poster, half of a recommendation's: it tells works apart at a glance, and its
+   height is the row's. Two classes win over `.poster-box` whichever sheet loads first. */
+.library-work .poster-box {
+  width: 3rem;
 }
 
 /* MAM-35 — a library's picture isn't always a poster (a 4:3 frame of a short, an episode's still):
-   shown whole in the 2:3 box rather than cropped. Two classes and the element win over `.poster-box
-   img` whichever sheet loads first. */
+   shown whole in the 2:3 box rather than cropped. */
 .library-work .poster-box img {
   object-fit: contain;
 }
 
-/* A title without spaces (a scene name) breaks rather than widening the card. */
-.library-work-title {
+/* A title without spaces (a scene name) breaks rather than widening the card. A row's title is smaller
+   than a card's: two classes win over `.ui-card-title`. */
+.library-work .library-work-title {
+  font-size: 1rem;
   overflow-wrap: anywhere;
 }
 
@@ -310,13 +342,29 @@ button.library-link {
   color: var(--muted-foreground);
 }
 
-/* The identifier badges over the versions switch, both at the card's right edge. No `min-width: 0`:
-   beside a long title the column keeps the width of the switch and of its widest badge, and the
-   title wraps instead. */
+/* What the copies hold (WorkFacts). It wraps rather than hides on a narrow screen, chip by chip: as a
+   group of their own the chips would leave the count and the size a line each. */
+.library-work-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1875rem 0.375rem;
+  font-size: var(--text-xs);
+}
+
+.library-work-facts .library-version-chips {
+  display: contents;
+}
+
+/* What is wrong with the work, then its action, at the row's right end. Never more than half the row:
+   three missing ids go on two lines before they squeeze the title. */
 .library-work-side {
-  display: grid;
-  justify-items: end;
-  gap: 0.5rem;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  max-width: 50%;
 }
 
 .library-work-ids {
@@ -333,13 +381,54 @@ button.library-link {
   gap: 0.25rem;
 }
 
-/* MAM-34 — the card's actions (the Library page's "TMDb…") under the badges, at the same edge. */
+/* MAM-34 — the card's actions (the Library page's "TMDb…"), which keep their width beside the badges. */
 .library-work-actions {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
-  min-width: 0;
+}
+
+/* The open card: the ids and the source, then the versions or the seasons at the card's whole width. */
+.library-work-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.library-work-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* A work that names neither an id nor a source leaves nothing to show here. */
+.library-work-about:empty {
+  display: none;
+}
+
+.library-work-about .library-work-ids {
+  justify-content: flex-start;
+}
+
+/* The switch over the right edge of the rows or the table it changes. */
+.library-work-view {
+  margin-left: auto;
+}
+
+/* The first versions of many over the button that lists the rest, which starts at their left edge. */
+.library-work-versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.library-work-versions > .ui-button {
+  justify-self: start;
 }
 
 /* One block per version, separated by a line like the source rows: the search page's Details
@@ -472,10 +561,12 @@ button.library-link {
   border-top: 1px solid var(--border);
 }
 
-/* The label, the chips and the size; a version that opens is a button with a chevron before them. */
+/* The label, the chips and the size; a version that opens is a button with a chevron before them. A
+   label can be a whole file name, so it takes what the chips and the size leave: in a 6rem column it
+   broke over five lines beside an empty half of the row. The chips keep their width, up to under half. */
 .library-version-row {
   display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;
   align-items: center;
   gap: 0.75rem;
   width: 100%;
@@ -484,7 +575,7 @@ button.library-link {
 }
 
 button.library-version-row {
-  grid-template-columns: 16px 6rem minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) fit-content(45%) auto;
   cursor: pointer;
   transition: background-color 160ms ease;
 }
@@ -521,6 +612,12 @@ button.library-version-row:focus-visible {
 .library-version-size {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A column of its own in the rows, so the chips before it end at one line down the list. */
+.library-version-row > .library-version-size {
+  min-width: 4.5rem;
+  text-align: right;
 }
 
 /* A row that doesn't open among rows that do (a version without a file): its label lines up with
@@ -731,21 +828,43 @@ button.library-version-row + .library-version-details,
     justify-content: flex-start;
   }
 
-  /* The badges under the title: beside it they would squeeze a long title into a narrow column. */
+  /* The warnings under the title block: beside it they would squeeze a long title into a narrow column.
+     The action stays at the title's right, so .library-work-side stands aside and lets both be placed. */
   .library-work-header {
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .library-work-lead {
+    grid-template-columns: 1.75rem 2.5rem minmax(0, 1fr);
+    column-gap: 0.5rem;
+  }
+
+  .library-work .poster-box {
+    width: 2.5rem;
   }
 
   .library-work-side {
-    justify-items: start;
+    display: contents;
+  }
+
+  .library-work-actions {
+    grid-row: 1;
+    grid-column: 2;
   }
 
   .library-work-ids {
     justify-content: flex-start;
   }
 
-  .library-work-actions {
-    justify-content: flex-start;
+  /* From the poster's edge, past the chevron. */
+  .library-work-warnings {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-left: 2.25rem;
   }
 
   /* MAM-32 — an episode's missing ids go under its title too. */
@@ -761,10 +880,9 @@ button.library-version-row + .library-version-details,
   }
 }
 
-/* The padding every other card has on a phone. */
 @media (max-width: 640px) {
-  .ui-card.library-work {
-    padding: 1rem;
+  .library-work-details {
+    padding: 0.75rem;
   }
 }
 

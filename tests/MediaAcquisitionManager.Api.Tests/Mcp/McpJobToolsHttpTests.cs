@@ -89,9 +89,9 @@ public sealed class McpJobToolsHttpTests : IClassFixture<MediaAcquisitionManager
     // ── list_jobs ───────────────────────────────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData("NeedsYou", new[] { "Waiting for review", "Needs linking" })]
+    [InlineData("NeedsYou", new[] { "Waiting for review", "Failed", "Needs linking" })]
     [InlineData("InProgress", new[] { "Downloading", "Created" })]
-    [InlineData("Finished", new[] { "Cancelled", "Failed", "Downloaded" })]
+    [InlineData("Finished", new[] { "Cancelled", "Downloaded" })]
     [InlineData(null, new[] { "Waiting for review", "Cancelled", "Failed", "Downloaded", "Downloading", "Created", "Needs linking" })]
     public async Task ListJobs_of_a_view_answers_what_the_jobs_page_lists_with_the_counts_of_every_job(string? view, string[] expected)
     {
@@ -115,9 +115,9 @@ public sealed class McpJobToolsHttpTests : IClassFixture<MediaAcquisitionManager
         Assert.Equivalent(page, list, strict: true);
         Assert.Equal(expected, list.Items.Select(job => job.ReleaseTitle));
         // The member's jobs are theirs: never the owner's to list or count.
-        Assert.Equal((expected.Length, 1, 20, 2, 2), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
+        Assert.Equal((expected.Length, 1, 20, 3, 2), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
         Assert.Equal(
-            $"{expected.Length} jobs match; this page lists {expected.Length}. Among all your jobs, NeedsYou holds 2 and InProgress 2.",
+            $"{expected.Length} jobs match; this page lists {expected.Length}. Among all your jobs, NeedsYou holds 3 and InProgress 2.",
             result.ReadText());
         // A read: it records nothing.
         await _factory.WithDbAsync(async db => Assert.Equal(0, await db.AuditEvents.CountAsync(cancellationToken)));
@@ -139,8 +139,8 @@ public sealed class McpJobToolsHttpTests : IClassFixture<MediaAcquisitionManager
         //Assert
         var list = result.ReadStructured<DownloadJobListResponse>();
         Assert.Equal(["Downloaded"], list.Items.Select(job => job.ReleaseTitle));
-        Assert.Equal((2, 2, 1, 2, 2), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
-        Assert.Equal("2 jobs match; this page lists 1. Among all your jobs, NeedsYou holds 2 and InProgress 2.", result.ReadText());
+        Assert.Equal((2, 2, 1, 3, 2), (list.TotalCount, list.Page, list.PageSize, list.NeedsYouCount, list.InProgressCount));
+        Assert.Equal("2 jobs match; this page lists 1. Among all your jobs, NeedsYou holds 3 and InProgress 2.", result.ReadText());
     }
 
     [Fact]

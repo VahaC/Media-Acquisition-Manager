@@ -1,4 +1,13 @@
-import { enabledTabs, isRunUnderWay, seasonRanges, sortFrom, tabMixesKinds } from '@/lib/recommendations'
+import {
+  enabledTabs,
+  filterParams,
+  filtersFrom,
+  isRunUnderWay,
+  NO_FILTER_PARAMS,
+  seasonRanges,
+  sortFrom,
+  tabMixesKinds,
+} from '@/lib/recommendations'
 import { allTabsOff, allTabsOn, runOf } from '@/test/recommendations'
 
 describe('seasonRanges', () => {
@@ -73,7 +82,6 @@ describe('sortFrom', () => {
     ['Rating', 'Rating'],
     ['Releases', 'Releases'],
     ['Score', 'Score'],
-    [null, 'Score'],
     ['', 'Score'],
     ['rating', 'Score'],
     ['Popularity', 'Score'],
@@ -86,5 +94,40 @@ describe('sortFrom', () => {
 
     // Assert
     expect(sort).toBe(expected)
+  })
+})
+
+describe('filtersFrom', () => {
+  it('reads the filters the address names, and writes the same address from them', () => {
+    // Arrange
+    const params = { reason: 'Director', genre: '18', decade: '1990', kind: 'Series', available: 'true' }
+
+    // Act
+    const filters = filtersFrom(params)
+
+    // Assert
+    expect(filters).toEqual({ reason: 'Director', genreId: '18', decade: '1990', kind: 'Series', available: true })
+    expect(filterParams(filters)).toEqual(params)
+    expect(filterParams(filtersFrom(NO_FILTER_PARAMS))).toEqual(NO_FILTER_PARAMS)
+  })
+
+  it.each([
+    ['reason', 'director'],
+    ['genre', 'Drama'],
+    // Past what the server reads as a number.
+    ['genre', '99999999999'],
+    ['decade', '1994'],
+    ['decade', '10000'],
+    ['kind', 'Episode'],
+    ['available', 'yes'],
+  ])('reads %s=%s, which the server would refuse, as no filter', (name, value) => {
+    // Arrange
+    const params = { ...NO_FILTER_PARAMS, [name]: value }
+
+    // Act
+    const filters = filtersFrom(params)
+
+    // Assert
+    expect(filterParams(filters)).toEqual(NO_FILTER_PARAMS)
   })
 })

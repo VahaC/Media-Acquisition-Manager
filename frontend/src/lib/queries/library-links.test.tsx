@@ -105,19 +105,7 @@ describe('library link hooks', () => {
   })
 
   describe('useLibraryLinkList', () => {
-    it('asks nothing while it is disabled, as for a member', async () => {
-      // Arrange
-      const client = newClient()
-
-      // Act
-      renderWith(client, () => useLibraryLinkList(NOT_WRITTEN, false))
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      // Assert
-      expect(libraryLinksApi.links).not.toHaveBeenCalled()
-    })
-
-    it('reads the page of its filter while it is enabled', async () => {
+    it('reads the page of its filter', async () => {
       // Arrange
       vi.mocked(libraryLinksApi.links).mockImplementation(async (query) => linksPage(query, [linkRowOf({ writeState: 'NotWritten' })]))
       const client = newClient()
@@ -132,23 +120,11 @@ describe('library link hooks', () => {
   })
 
   describe('useLibraryLinkCatchUp', () => {
-    it('asks nothing while it is disabled, as for a member', async () => {
-      // Arrange
-      const client = newClient()
-
-      // Act
-      renderWith(client, () => useLibraryLinkCatchUp(false))
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      // Assert
-      expect(libraryLinksApi.catchUp).not.toHaveBeenCalled()
-    })
-
     it('does not poll while no batch is under way', async () => {
       // Arrange
       vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf())
       const client = newClient()
-      const { result } = renderWith(client, () => useLibraryLinkCatchUp(true))
+      const { result } = renderWith(client, () => useLibraryLinkCatchUp())
       await waitFor(() => expect(result.current.data).toEqual(catchUpOf()))
 
       // Act
@@ -166,7 +142,7 @@ describe('library link hooks', () => {
         .mockResolvedValue(catchUpOf({ toIdentify: 4, progress: null }))
       vi.mocked(libraryLinksApi.links).mockImplementation(async (query) => linksPage(query, []))
       const client = newClient()
-      const { result } = renderWith(client, () => useLibraryLinkCatchUp(true))
+      const { result } = renderWith(client, () => useLibraryLinkCatchUp())
       const list = renderWith(client, () => useLibraryLinkList(NOT_WRITTEN))
       await waitFor(() => expect(result.current.data?.progress?.done).toBe(41))
       await waitFor(() => expect(list.result.current.data).toBeDefined())
@@ -195,9 +171,9 @@ describe('library link hooks', () => {
       vi.mocked(libraryLinksApi.links).mockImplementation(async (query) => linksPage(query, [], query.filter === 'Pending' ? pending : 0))
       vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf())
       const client = newClient()
-      const { result } = renderWith(client, () => usePendingLibraryLinks(true))
+      const { result } = renderWith(client, () => usePendingLibraryLinks())
       renderWith(client, () => useLibraryLinkList(NOT_WRITTEN))
-      renderWith(client, () => useLibraryLinkCatchUp(true))
+      renderWith(client, () => useLibraryLinkCatchUp())
       await waitFor(() => expect(result.current.data?.totalCount).toBe(1))
       const spy = vi.spyOn(client, 'invalidateQueries')
       const pendingAsks = () => vi.mocked(libraryLinksApi.links).mock.calls.filter(([query]) => query.filter === 'Pending').length
@@ -224,7 +200,7 @@ describe('library link hooks', () => {
       // Arrange
       vi.mocked(libraryLinksApi.links).mockImplementation(async (query) => linksPage(query, [], 0))
       const client = newClient()
-      const { result } = renderWith(client, () => usePendingLibraryLinks(true))
+      const { result } = renderWith(client, () => usePendingLibraryLinks())
       await waitFor(() => expect(result.current.data?.totalCount).toBe(0))
 
       // Act
@@ -233,18 +209,6 @@ describe('library link hooks', () => {
       // Assert
       expect(libraryLinksApi.links).toHaveBeenCalledTimes(1)
       expect(libraryLinksApi.links).toHaveBeenCalledWith(PENDING)
-    })
-
-    it('asks nothing while it is disabled, as for a member', async () => {
-      // Arrange
-      const client = newClient()
-
-      // Act
-      renderWith(client, () => usePendingLibraryLinks(false))
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      // Assert
-      expect(libraryLinksApi.links).not.toHaveBeenCalled()
     })
   })
 })

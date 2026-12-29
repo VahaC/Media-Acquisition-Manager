@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace MediaAcquisitionManager.Api.Controllers.Downloads;
 
 /// <summary>Sending a release to a download client, behind the search page's Download dialog (MAM-13); the
-/// jobs it made, their files, and cancelling one, behind the Jobs page (MAM-14).</summary>
+/// jobs it made, their files, cancelling one, and filing a failed one away, behind the Jobs page (MAM-14).</summary>
 /// <remarks>
 /// <para>
 /// For every signed-in user (MAM-13's decision 1), as the search the release comes from is. Outside
@@ -149,6 +149,24 @@ public class DownloadsController(IDownloadService downloads, IPersonalAccessToke
         {
             DownloadCancelStatus.Cancelled => Ok(result.Job),
             DownloadCancelStatus.NothingToStop or DownloadCancelStatus.StillBeingSent => this.ConflictError(result.Error!),
+            _ => NotFound(),
+        };
+    }
+
+    /// <summary>
+    /// Files the caller's failed job away, so it waits for them no longer: 200 with the job, the same again when it was
+    /// filed away before; 409 for a job that didn't fail; a bare 404 for another user's, like a missing one. The job stays
+    /// <c>Failed</c>, and nothing is sent to the client. Not open to a personal access token: ADR 0040 lists what one
+    /// writes.
+    /// </summary>
+    [HttpPost("{id:guid}/settle")]
+    public async Task<ActionResult<DownloadJobDto>> Settle(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await downloads.SettleFailureAsync(id, UserId, cancellationToken);
+        return result.Status switch
+        {
+            DownloadSettleStatus.Settled => Ok(result.Job),
+            DownloadSettleStatus.NotFailed => this.ConflictError(result.Error!),
             _ => NotFound(),
         };
     }

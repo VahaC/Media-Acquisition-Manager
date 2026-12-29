@@ -103,6 +103,11 @@ export function canCancelJob(job: Pick<DownloadJob, 'status' | 'createdUtc'>, no
   return isJobFollowed(job.status) || job.status === 'NeedsLinking'
 }
 
+/** Whether `job` failed and still waits under Needs you for the user to have seen it. */
+export function awaitsSettling(job: Pick<DownloadJob, 'status' | 'failureSettledUtc'>): boolean {
+  return job.status === 'Failed' && job.failureSettledUtc === null
+}
+
 /**
  * MAM-41 — the Jobs page's tabs, in their order: the three views the server sorts every job into
  * (DownloadJobView), what waits for the user first, then every job. They replace MAM-14's status filter:
@@ -113,12 +118,22 @@ export const JOB_TABS = ['NeedsYou', 'InProgress', 'Finished', 'All'] as const
 /** One tab of the Jobs page. */
 export type JobTab = (typeof JOB_TABS)[number]
 
-/** The tab an address's `?tab=` names; anything else, or none, is All — as the Duplicates page reads its own. */
-export function jobTabFrom(param: string | null): JobTab {
-  return JOB_TABS.find((tab) => tab === param) ?? 'All'
-}
-
 /** The view a tab asks the server for: none for All, which lists every job. */
 export function jobTabView(tab: JobTab): DownloadJobView | undefined {
   return tab === 'All' ? undefined : tab
+}
+
+/** What a link from the Jobs list keeps in the history entry of the job's page it opens. */
+export interface JobOrigin {
+  /** The list's own `?tab=&page=`; empty for the first page of All. */
+  jobsSearch: string
+}
+
+/**
+ * Where the job's page leads back to: the tab and page of the list it was opened from, or the list itself
+ * when it was opened from anywhere else — a link, a bookmark, the Download dialog.
+ */
+export function jobsListAddress(state: unknown): string {
+  const search = (state as Partial<JobOrigin> | null)?.jobsSearch
+  return typeof search === 'string' ? `/jobs${search}` : '/jobs'
 }

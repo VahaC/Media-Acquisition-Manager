@@ -21,7 +21,7 @@
 --tint-ok:color-mix(in oklab,var(--status-up) 8%,transparent);
 --overlay:rgb(0 0 0 / .5);
 /* error text: --destructive reads 6.47:1 on white but only 3.85:1 on the dark card, so dark text uses red-400 */
---text-danger:var(--destructive);
+--text-danger:var(--destructive);--text-link:var(--primary);
 }
 .dark{
 --background:#0a0a0a;--surface:#050505;--foreground:#f5f5f5;
@@ -33,5 +33,5 @@
 --destructive:#dc2626;--destructive-foreground:#ffffff;
 --border:#262626;--border-strong:#404040;--input:#404040;--ring:#6366f1;
 --status-up:#22c55e;
---text-danger:#f87171;
+--text-danger:#f87171;--text-link:#818cf8;
 }

@@ -112,6 +112,19 @@ describe('RecommendationsPage run panel', () => {
     // Assert
     await screen.findByText(/^Computed /)
     expect(screen.queryByRole('button', { name: 'Recompute now' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Only the owner can recompute them now\.$/)).toHaveTextContent(/^The lists are computed again after each library sync\./)
+  })
+
+  it('says the lists follow each library sync, without the owner\'s limit to the owner', async () => {
+    // Arrange
+    const signedIn = owner
+
+    // Act
+    renderPage(signedIn)
+
+    // Assert: a note beside the status, outside the live region, which would read it out at every poll.
+    const note = await screen.findByText('The lists are computed again after each library sync.')
+    expect(note.closest('[role="status"]')).toBeNull()
   })
 
   it('disables Recompute now with the reason while no metadata catalog is connected', async () => {

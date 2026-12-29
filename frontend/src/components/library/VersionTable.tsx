@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatBitRate, formatDuration, formatFileSize } from '@/lib/format'
-import { splitPath, versionSize } from '@/lib/library-versions'
+import { splitPath, unreadKey, versionSize } from '@/lib/library-versions'
 import { audioTrackLabel, subtitleTrackLabel, videoCodecLabel } from '@/lib/media-labels'
 import type { MediaFacts, ShownVersion } from '@/lib/types'
 import '@/styles/library.css' // .library-version-table* — the frame, the table, a line, the file row and the caption
@@ -25,7 +25,7 @@ interface VersionTableProps {
  * version and the fact of every cell.
  *
  * The media rows say why a file shows nothing ffprobe read — not inspected yet, no path in this app,
- * couldn't be read — rather than "Unknown" or "No audio tracks", which are facts about a file the
+ * not found, couldn't be read — rather than "Unknown" or "No audio tracks", which are facts about a file the
  * app read. A version of several files is described by its first, with its size the sum and every
  * file named; one without a file names none.
  *
@@ -50,7 +50,7 @@ export function VersionTable({ versions, rows, label, caption }: VersionTablePro
           ? t('versions.noAppPath')
           : file.inspection === null
             ? t('media.notInspected')
-            : t('versions.unreadable'),
+            : t(unreadKey(file.inspection)),
     }
   })
 

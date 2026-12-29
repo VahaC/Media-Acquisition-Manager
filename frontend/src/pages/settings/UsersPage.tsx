@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { startTransition, useState } from 'react'
 import { KeyRound, ShieldOff, Trash2, UserCheck, UserPlus, UserX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Banner } from '@/components/shared/Banner'
@@ -15,7 +15,7 @@ import { useAuthStore } from '@/lib/auth-store'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { useDeleteUser, useDisableUser, useEnableUser, useRevokeUserTokens, useUsers } from '@/lib/queries'
 import type { UserSummary } from '@/lib/types'
-import { useDebounced } from '@/lib/use-debounced'
+import { useAddressText, useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -23,14 +23,14 @@ import '@/styles/settings-list.css' // .settings-* — the header, search, table
 
 /** Per device: a phone and a desktop want different page lengths. */
 const PAGE_SIZE_STORAGE_KEY = 'mam:users:pageSize'
-const SEARCH_DEBOUNCE_MS = 300
 /** Date and time without the seconds, which only add noise to a sign-in date. */
 const INSTANT_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
 /**
- * Settings → Users, owner-only: the people who can sign in, searched and paged by the server. Add a
- * user, disable or enable one, reset a password, delete one after a confirmation. The owner's own
- * row can't be disabled or deleted, and says why.
+ * Settings → Users, owner-only: the people who can sign in, searched and paged by the server, with the
+ * search and the page in the address (useListAddress). Add a user, disable or enable one, reset a
+ * password, delete one after a confirmation. The owner's own row can't be disabled or deleted, and says
+ * why.
  *
  * MAM-5 — each row counts the user's active personal access tokens, and Revoke tokens ends them all
  * after a confirmation, the owner's own included. Disable ends them too, so it asks first when there
@@ -46,11 +46,11 @@ export function UsersPage() {
   const enable = useEnableUser()
   const remove = useDeleteUser()
   const revokeTokens = useRevokeUserTokens()
-  const [search, setSearch] = useState('')
+  // A different search starts again at page 1 (setValues).
+  const { values, page, setValues, setPage } = useListAddress({ search: '' })
+  // Typing waits for a pause; emptying the box shows every user at once.
+  const [search, setSearch] = useAddressText(values.search, (text) => setValues({ search: text }))
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  // The page remembers the search it belongs to, so a different search starts again at page 1
-  // without an effect.
-  const [paging, setPaging] = useState({ search: '', page: 1 })
   const [creating, setCreating] = useState(false)
   const [resetting, setResetting] = useState<UserSummary | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -59,25 +59,23 @@ export function UsersPage() {
   // MAM-5 — whose access tokens were just revoked: the row's count drops to 0, which is easy to miss.
   const [tokensRevoked, setTokensRevoked] = useState<string | null>(null)
 
-  // Typing waits for a pause; emptying the box shows every user at once.
-  const debouncedSearch = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
-  const appliedSearch = search.trim() === '' ? '' : debouncedSearch
-  // MAM-4 — the stored page is reset on every change of the applied search, not only derived: kept,
-  // it came back with an earlier search (clearing one returned to page 3), which by then could lie
-  // past the last page. The derivation below keeps this discarded render off the stale page.
-  if (paging.search !== appliedSearch) setPaging({ search: appliedSearch, page: 1 })
-  const page = paging.search === appliedSearch ? paging.page : 1
-  const users = useUsers({ search: appliedSearch || undefined, page, pageSize })
+  const users = useUsers({ search: values.search || undefined, page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = users
   const load = useLoadRetry(users)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
 
-  const goToPage = (next: number) => setPaging({ search: appliedSearch, page: next })
+  // The last row of a later page removed: show the page before it rather than an empty one.
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
+  // A page past the last one has no rows, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
 
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    goToPage(1)
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   /**
    * Runs one row action; a refusal shows as the API's sentence above the list. Each action reports
@@ -124,11 +122,7 @@ export function UsersPage() {
       destructive: true,
     })
     if (!confirmed) return
-    await changeUser(async () => {
-      await remove.mutateAsync(user.id)
-      // The last row of a later page is gone: show the page before it rather than an empty one.
-      if (data?.items.length === 1 && page > 1) goToPage(page - 1)
-    })
+    await changeUser(() => remove.mutateAsync(user.id))
   }
 
   const revokeUserTokens = async (user: UserSummary) => {
@@ -214,11 +208,11 @@ export function UsersPage() {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
-      ) : data && data.items.length === 0 && appliedSearch !== '' ? (
+      ) : data && data.items.length === 0 && values.search !== '' ? (
         <div className="settings-empty">
-          <p>{t('noMatch', { search: appliedSearch })}</p>
+          <p>{t('noMatch', { search: values.search })}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')}>
             {t('clearSearch')}
           </Button>
@@ -258,7 +252,7 @@ export function UsersPage() {
             pageSize={pageSize}
             pageSizes={PAGE_SIZES}
             totalCount={data.totalCount}
-            onPage={goToPage}
+            onPage={setPage}
             onPageSize={changePageSize}
           />
         </>

@@ -215,7 +215,7 @@ function CopyRow({ copy, pair, dropShown, lastCopy, busy, dropping, onDrop }: Co
       {dropShown && (
         <td className="settings-actions-cell">
           {(copy.canDrop || lastCopy) && (
-            <div className="settings-actions">
+            <div className="settings-actions jobs-actions">
               <ActionButton
                 icon={ListMinus}
                 label={t('oldCopies.drop.action')}

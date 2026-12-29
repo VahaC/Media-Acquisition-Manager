@@ -1,10 +1,12 @@
 {
   "title": "Search",
-  "lead": "Look for a movie or a series in your library and in every release source at once. What the sources list is kept for a day, so filtering and sorting never ask them again.",
+  "lead": "Look for a movie or a series in your library and in every release source at once.",
   "form": {
     "label": "Search for a movie or a series",
     "resultsFor": "Results for <strong>“<text/>”</strong>.",
-    "narrow": "Add a year, a season or an id to narrow them.",
+    "narrowedBy": "Narrowed by",
+    "byYear": "Year {{year}}",
+    "narrow": "Narrow",
     "year": "Year",
     "yearPlaceholder": "2014",
     "season": "Season",
@@ -20,7 +22,7 @@
   },
   "empty": {
     "title": "Type a title in the search field at the top, then press Enter.",
-    "hint": "Add the year in brackets after the title to narrow it: “Interstellar (2014)”. A season goes in the Season field once the results are on screen. Press / on any page to jump to the field."
+    "hint": "Add the year in brackets after the title to narrow it: “Interstellar (2014)”. A season goes under Narrow once the results are on screen. Press / on any page to jump to the field."
   },
   "expired": "This search is no longer available. Search again.",
   "loadFailed": "Could not load this search.",
@@ -145,11 +147,13 @@
     "seeders_one": "{{value}} seeder",
     "seeders_other": "{{value}} seeders",
     "seedersUnknown": "Seeders unknown",
+    "noSeeders": "No seeders",
     "peers_one": "{{value}} peer",
     "peers_other": "{{value}} peers",
     "peersUnknown": "Peers unknown",
     "countUnknown": "?",
     "seedersHint": "Seeders: people who have the whole release and are sharing it now. The more there are, the faster it downloads.",
+    "noSeedersHint": "The source lists nobody who has the whole release and is sharing it now, so a download may never finish.",
     "peersHint": "Peers: everyone connected to this torrent, seeders and those still downloading together, as the source counts them.",
     "published": "Published {{date}}",
     "publishedUnknown": "Publish date unknown",

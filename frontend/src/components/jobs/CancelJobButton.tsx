@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { useCancelDownload } from '@/lib/queries'
 import type { DownloadJob } from '@/lib/types'
 import { getApiErrorMessage } from '@/lib/utils'
-import '@/styles/settings-list.css' // .settings-actions .label-text — the label that hides on a phone
+import '@/styles/settings-list.css' // .settings-actions — the row of actions it stands in
+import '@/styles/jobs.css' // .jobs-actions — its label stays on a phone
 
 interface CancelJobButtonProps {
   job: DownloadJob
@@ -25,8 +26,8 @@ interface CancelJobButtonProps {
  * files stay in the client, the app stops following the job. Nothing is sent to the client (ADR
  * 0014). Each button has its own mutation, so only the job being cancelled waits.
  *
- * Not the red style of Remove: nothing is removed anywhere. Placed in a `.settings-actions` row, its
- * label hides on a phone and the icon keeps its title.
+ * Not the red style of Remove: nothing is removed anywhere. Placed in a `.jobs-actions` row, its label
+ * stays on a phone too.
  */
 export function CancelJobButton({ job, busy = false, onStart, onError }: CancelJobButtonProps) {
   const { t } = useTranslation('jobs')

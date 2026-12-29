@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { CopyCheck, Link2, ListChecks } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { LibrarySyncPanel } from '@/components/library/LibrarySyncPanel'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import { TmdbLinkDialog } from '@/components/library/TmdbLinkDialog'
@@ -17,24 +17,37 @@ import { Input } from '@/components/ui/input'
 import { useAuthStore } from '@/lib/auth-store'
 import { useLibraryLocations, useLibraryWorks } from '@/lib/queries'
 import type { LibraryIdentifierFilter, LibraryKindFilter, LibraryLocation, LibrarySort, LibraryWork } from '@/lib/types'
-import { useDebounced } from '@/lib/use-debounced'
+import { oneOf, useAddressText, useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
 import '@/styles/settings-list.css' // .settings-* — the header, toolbar and empty states of this page
-import '@/styles/library.css' // .library-works — the column of work cards
+import '@/styles/library.css' // .library-works — the column of the works' rows
 
 /** Per device: a phone and a desktop want different page lengths. */
 const PAGE_SIZE_STORAGE_KEY = 'mam:library:pageSize'
-const SEARCH_DEBOUNCE_MS = 300
 
 /** The orders the server sorts by, in the order the select offers them; Title is the default. */
 const SORTS: readonly LibrarySort[] = ['Title', 'TitleDescending', 'Newest', 'Oldest', 'Largest', 'Added']
+const KINDS: readonly LibraryKindFilter[] = ['Movie', 'Series']
+const IDENTIFIERS: readonly LibraryIdentifierFilter[] = ['Missing']
+/** The shape of a library's id, a GUID. */
+const LOCATION_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/**
+ * The list's parameters in the address, each with what it is when the address leaves it out. `search` and
+ * `identifiers` are also what other pages link here with: the Search page with its title when more works
+ * hold its words than it lists (MAM-12), the TMDb page back to the works missing an id (MAM-34).
+ */
+const ADDRESS_DEFAULTS = { search: '', library: '', identifiers: '', kind: '', sort: 'Title' }
 
 /**
  * MAM-8 — the Library: every movie the media libraries reported at their last sync, searched,
- * filtered (by Jellyfin library, by missing identifiers) and paged by the server, each with its
- * versions and files. The sources panel above says how the syncs went and starts one (the owner).
+ * filtered (by Jellyfin library, by missing identifiers) and paged by the server, each a row that opens
+ * to its versions and files. The sources panel above says how the syncs went and starts one (the owner).
+ *
+ * The search, the filters, the order and the page are in the address (useListAddress), so Back and F5
+ * find the list as it was left.
  *
  * MAM-32 — and every series, one card among the movies in title order, its seasons opening to their
  * episodes; an episode of no series is a card of its own. A kind filter shows the movies or the
@@ -53,9 +66,7 @@ const SORTS: readonly LibrarySort[] = ['Title', 'TitleDescending', 'Newest', 'Ol
  * here; the dialog's routes are the owner's. Nothing is asked for it until the dialog opens.
  *
  * MAM-34 — and with "Missing an id" on, "Review works without a TMDb id" opens the TMDb page (the
- * owner's; a member sees it disabled with the reason). The filters live in the page, not the address,
- * so before it opens the address takes the ones the page reads back — the search and `?identifiers=` —
- * and Back from the TMDb page finds the list as it was.
+ * owner's; a member sees it disabled with the reason).
  *
  * MAM-21 — "Duplicates" at the header's right opens the Duplicates page, for everyone: its groups are
  * every signed-in user's to read, as the header's link to it says.
@@ -66,41 +77,26 @@ export function LibraryPage() {
   // The parent mounts the dialog only while it is open, so every opening starts fresh.
   const [linking, setLinking] = useState<LibraryWork | null>(null)
   const locations = useLibraryLocations()
-  const [searchParams, setSearchParams] = useSearchParams()
-  // MAM-12 — the Search page links here with its title in `?search=` when more movies hold its
-  // words than it lists, so the page opens already searched for it. Read once, as the box's first
-  // value: what the person types after that is theirs.
-  const [search, setSearch] = useState(() => searchParams.get('search') ?? '')
-  const [locationId, setLocationId] = useState('')
-  // MAM-34 — read once like `?search=`: the TMDb page's way back to this list (and Back) carries it.
-  const [identifiers, setIdentifiers] = useState<LibraryIdentifierFilter | ''>(
-    () => (searchParams.get('identifiers') === 'Missing' ? 'Missing' : ''),
-  )
-  const [kind, setKind] = useState<LibraryKindFilter | ''>('')
-  const [sort, setSort] = useState<LibrarySort>('Title')
+  const { values, page: addressPage, setValues, setPage } = useListAddress(ADDRESS_DEFAULTS)
+  const [search, setSearch] = useAddressText(values.search, (text) => setValues({ search: text }))
+  const appliedSearch = values.search.trim()
+  const identifiers = oneOf(values.identifiers, IDENTIFIERS, '')
+  const kind = oneOf(values.kind, KINDS, '')
+  const sort = oneOf(values.sort, SORTS, 'Title')
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  // The page remembers the filters it belongs to, so different filters start again at page 1
-  // without an effect — the idiom of IntegrationsPage.
-  const [paging, setPaging] = useState({ search: '', locationId: '', identifiers: '', kind: '', sort: 'Title', page: 1 })
 
-  // Typing waits for a pause; emptying the box shows every work at once.
-  const debouncedSearch = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
-  const appliedSearch = search.trim() === '' ? '' : debouncedSearch
   // MAM-8 — a sync can take away the library the filter names (emptied or removed in Jellyfin, or
   // its integration removed), and the refreshed list no longer offers it. The select would then
   // read All libraries while every request kept the old id and found nothing, so the filter lets go
-  // of it during render, the same way the paging below starts again.
-  const locationGone = locationId !== '' && locations.data !== undefined
-    && !locations.data.items.some((location) => location.id === locationId)
-  if (locationGone) setLocationId('')
-  const appliedLocationId = locationGone ? '' : locationId
-  const onFilters = paging.search === appliedSearch
-    && paging.locationId === appliedLocationId
-    && paging.identifiers === identifiers
-    && paging.kind === kind
-    && paging.sort === sort
-  if (!onFilters) setPaging({ search: appliedSearch, locationId: appliedLocationId, identifiers, kind, sort, page: 1 })
-  const page = onFilters ? paging.page : 1
+  // of it: at once for this page, and in the address after it, which can't be written while rendering.
+  // One that is no id at all, typed by hand, is let go of before the list is here: the server refuses it.
+  const locationGone = values.library !== '' && (!LOCATION_ID.test(values.library)
+    || (locations.data !== undefined && !locations.data.items.some((location) => location.id === values.library)))
+  useEffect(() => {
+    if (locationGone) setValues({ library: '' })
+  })
+  const appliedLocationId = locationGone ? '' : values.library
+  const page = locationGone ? 1 : addressPage
   const filtered = appliedSearch !== '' || appliedLocationId !== '' || identifiers !== '' || kind !== ''
   // MAM-32 — what a series card's seasons were counted by, so an opened season lists those episodes.
   // The kind filter isn't one of them: it picks works, never episodes.
@@ -116,32 +112,23 @@ export function LibraryPage() {
   // A sync can leave fewer works than the page on screen needs: the refetched page is empty, so
   // move to the last one there is. Only on this page's own answer, not the one kept on screen while
   // it loads.
-  if (onFilters && data && !isPlaceholderData && page > pages) {
-    setPaging({ search: appliedSearch, locationId: appliedLocationId, identifiers, kind, sort, page: pages })
-  }
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
 
-  const goToPage = (next: number) =>
-    setPaging({ search: appliedSearch, locationId: appliedLocationId, identifiers, kind, sort, page: next })
+  // A page past the last one has no works, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
 
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    goToPage(1)
-  }
-
-  // MAM-34 — the address takes the filters the page reads back before the TMDb page opens on top of
-  // it (replacing this entry, so Back lands on it), as the page keeps them in its state alone.
-  const keepFiltersForBack = () => {
-    const next = new URLSearchParams()
-    if (search.trim() !== '') next.set('search', search.trim())
-    next.set('identifiers', 'Missing')
-    setSearchParams(next, { replace: true })
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   const clearFilters = () => {
-    setSearch('')
-    setLocationId('')
-    setIdentifiers('')
-    setKind('')
+    setValues({ search: '', library: '', identifiers: '', kind: '' })
+    // The box follows the address, except for text typed a moment ago, which isn't there yet: that goes here.
+    if (values.search === '') setSearch('')
   }
 
   /**
@@ -178,7 +165,7 @@ export function LibraryPage() {
             label={t('sort.label')}
             value={sort}
             options={SORTS.map((option) => ({ value: option, label: t(`sort.${option}`) }))}
-            onChange={setSort}
+            onChange={(next) => setValues({ sort: next })}
           />
         )}
       >
@@ -194,7 +181,7 @@ export function LibraryPage() {
           className="ui-input settings-filter"
           value={kind}
           aria-label={t('kindFilter.label')}
-          onChange={(event) => setKind(event.target.value as LibraryKindFilter | '')}
+          onChange={(event) => setValues({ kind: event.target.value })}
         >
           <option value="">{t('kindFilter.all')}</option>
           <option value="Movie">{t('kindFilter.Movie')}</option>
@@ -204,7 +191,7 @@ export function LibraryPage() {
           className="ui-input settings-filter"
           value={appliedLocationId}
           aria-label={t('locationFilter.label')}
-          onChange={(event) => setLocationId(event.target.value)}
+          onChange={(event) => setValues({ library: event.target.value })}
         >
           <option value="">{t('locationFilter.all')}</option>
           {locations.data?.items.map((location, _, all) => (
@@ -215,12 +202,12 @@ export function LibraryPage() {
           className="ui-input settings-filter"
           value={identifiers}
           aria-label={t('identifierFilter.label')}
-          onChange={(event) => setIdentifiers(event.target.value as LibraryIdentifierFilter | '')}
+          onChange={(event) => setValues({ identifiers: event.target.value })}
         >
           <option value="">{t('identifierFilter.all')}</option>
           <option value="Missing">{t('identifierFilter.missing')}</option>
         </select>
-        {identifiers === 'Missing' && <ReviewEntry isOwner={isOwner} onOpen={keepFiltersForBack} />}
+        {identifiers === 'Missing' && <ReviewEntry isOwner={isOwner} />}
       </FilterBar>
 
       {/* MAM-8 — without the libraries the filter offers All libraries alone, which looks like there
@@ -251,7 +238,7 @@ export function LibraryPage() {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
       ) : data && data.totalCount === 0 && filtered ? (
         <div className="settings-empty">
@@ -286,7 +273,7 @@ export function LibraryPage() {
             pageSize={pageSize}
             pageSizes={PAGE_SIZES}
             totalCount={data.totalCount}
-            onPage={goToPage}
+            onPage={setPage}
             onPageSize={changePageSize}
           />
         </>
@@ -321,7 +308,7 @@ function TmdbAction({ isOwner, onOpen }: { isOwner: boolean; onOpen: () => void 
  * MAM-34 — "Review works without a TMDb id", beside the "Missing an id" filter: opens the TMDb page.
  * Disabled with the reason for anyone but the owner — the page's routes would refuse them with it.
  */
-function ReviewEntry({ isOwner, onOpen }: { isOwner: boolean; onOpen: () => void }) {
+function ReviewEntry({ isOwner }: { isOwner: boolean }) {
   const { t } = useTranslation('libraryLinks')
 
   if (!isOwner) {
@@ -336,7 +323,7 @@ function ReviewEntry({ isOwner, onOpen }: { isOwner: boolean; onOpen: () => void
   }
   return (
     <Button asChild variant="outline" size="sm">
-      <Link to="/library/tmdb" onClick={onOpen}>
+      <Link to="/library/tmdb">
         <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
         {t('entry.review')}
       </Link>

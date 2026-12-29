@@ -10,7 +10,7 @@ import type { CurrentUser, DownloadJob, DownloadJobReplacement, DownloadJobStatu
 import { JobsPage } from '@/pages/JobsPage'
 import { apiError } from '@/test/api-error'
 import { member, owner, signInAs } from '@/test/auth-session'
-import { downloadedJob, downloadingJob, jobOf, jobsPage } from '@/test/downloads'
+import { downloadedJob, downloadingJob, failedJob, jobOf, jobsPage } from '@/test/downloads'
 import { jobCopyOf, REPLACEMENT_ID, replacementDetailsOf, replacementOf } from '@/test/replacements'
 
 vi.mock('@/lib/downloads-api')
@@ -224,15 +224,8 @@ describe('JobsPage row details', () => {
     expect(within(details).queryByText('Downloading')).not.toBeInTheDocument()
   })
 
-  it('shows a failed job\'s sentence in full as a red line', async () => {
+  it('shows a failed job\'s sentence in full as a red line, and says nothing of what its client lists', async () => {
     // Arrange
-    const failedJob = jobOf({
-      id: 'd0b10000-0000-4000-8000-000000000004',
-      releaseTitle: 'Dune (2021) 2160p',
-      status: 'Failed',
-      clientJobId: null,
-      error: '“Local qBittorrent” already has this torrent, so nothing was sent.',
-    })
     listing(failedJob)
     const { user } = renderPage()
 
@@ -244,6 +237,7 @@ describe('JobsPage row details', () => {
     expect(line).toHaveAttribute('data-status', 'Failed')
     expect(line).not.toHaveClass('jobs-clamp')
     expect(within(details).queryByText('Failed')).not.toBeInTheDocument()
+    expect(within(details).getByText(/^From Toloka/)).toHaveTextContent('From Toloka · Open the job page')
   })
 
   it.each<[Exclude<DownloadOverwriteCheck, 'Checked'>, string]>([

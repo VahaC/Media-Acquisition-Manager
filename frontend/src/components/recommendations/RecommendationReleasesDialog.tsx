@@ -46,8 +46,7 @@ export function RecommendationReleasesDialog() {
       <DialogContent
         ref={content}
         className="settings-dialog recommendation-releases-dialog"
-        // The dialog itself, not its first field: that is the year, and on a phone it would bring the
-        // keyboard up over the results.
+        // The dialog itself, not its first control, so a screen reader starts from the dialog's title.
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           content.current?.focus()
@@ -64,7 +63,7 @@ export function RecommendationReleasesDialog() {
           </DialogTitle>
         </DialogHeader>
         <div className="settings-dialog-body">
-          {/* In the scroller, not the header: five lines on a phone, where it would keep that much of
+          {/* In the scroller, not the header: a few lines on a phone, where it would keep that much of
               the screen from the results. */}
           <DialogDescription>{t('search:lead')}</DialogDescription>
           <SearchView onSearched={showSearch} />

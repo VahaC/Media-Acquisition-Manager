@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { formatDateTime } from '@/lib/format'
 import type { CurrentUser, UserList, UserSummary, UsersQuery } from '@/lib/types'
@@ -53,15 +53,27 @@ const lastQuery = () => vi.mocked(usersApi.list).mock.lastCall?.[0]
 /** The table row (or phone card) of the user named `name`. */
 const rowOf = (name: string) => screen.getByText(name).closest('tr')!
 
-function renderPage(signedIn: CurrentUser = owner) {
+/**
+ * The address the page is at, so a test can read what the page put there. Not an <output>: its role is the
+ * ok banner's.
+ */
+function Address() {
+  const location = useLocation()
+  return <p title="Address">{location.pathname + location.search}</p>
+}
+
+const address = () => screen.getByTitle('Address').textContent
+
+function renderPage(signedIn: CurrentUser = owner, path = '/settings/users') {
   signInAs(signedIn)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <ConfirmProvider>
           <UsersPage />
         </ConfirmProvider>
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -145,6 +157,51 @@ describe('UsersPage', () => {
     await vi.waitFor(() => expect(lastQuery()).toEqual({ search: undefined, page: 1, pageSize: 25 }))
     expect(await screen.findByText('1–25 of 30')).toBeInTheDocument()
     expect(screen.getByText('vasyl')).toBeInTheDocument()
+  })
+
+  it('keeps the search and the page in its address, and drops the page with a new search', async () => {
+    // Arrange
+    vi.mocked(usersApi.list).mockImplementation(async (query) => pageOf(query, [olena], 30))
+    const { user } = renderPage()
+    await screen.findByText('1–25 of 30')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–30 of 30')
+    const secondPage = address()
+
+    // Act
+    await user.type(screen.getByRole('searchbox', { name: 'Search users' }), ' ol ')
+
+    // Assert
+    await vi.waitFor(() => expect(address()).toBe('/settings/users?search=ol'))
+    expect(secondPage).toBe('/settings/users?page=2')
+    // What is being typed stays as typed.
+    expect(screen.getByRole('searchbox', { name: 'Search users' })).toHaveValue(' ol ')
+  })
+
+  it('opens on the search and the page its address names, as Back and F5 leave them', async () => {
+    // Arrange
+    vi.mocked(usersApi.list).mockImplementation(async (query) => pageOf(query, [olena], 30))
+
+    // Act
+    renderPage(owner, '/settings/users?search=ol&page=2')
+
+    // Assert
+    expect(await screen.findByText('26–30 of 30')).toBeInTheDocument()
+    expect(vi.mocked(usersApi.list).mock.calls.map(([query]) => query)).toEqual([{ search: 'ol', page: 2, pageSize: 25 }])
+    expect(screen.getByRole('searchbox', { name: 'Search users' })).toHaveValue('ol')
+  })
+
+  it('moves an address past the last page to it', async () => {
+    // Arrange
+    vi.mocked(usersApi.list).mockImplementation(async (query) => pageOf(query, query.page === 1 ? [olena] : [], 1))
+
+    // Act
+    renderPage(owner, '/settings/users?page=9')
+
+    // Assert
+    expect(await screen.findByText('1–1 of 1')).toBeInTheDocument()
+    expect(address()).toBe('/settings/users')
+    expect(lastQuery()).toEqual({ search: undefined, page: 1, pageSize: 25 })
   })
 
   it('remembers the page size on this device and starts again at page 1', async () => {

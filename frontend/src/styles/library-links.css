@@ -160,29 +160,39 @@
   border: 0;
 }
 
-/* The season and the episode side by side, the hint under both. */
+/* The season and the episode side by side, the hint under both. `end`: where a phone wraps one label and
+   not the other, the two inputs still line up. */
 .tmdb-link-numbers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
   gap: 0.5rem 0.75rem;
 }
 
-/* The title, the year and Search on one line while they fit. */
+/* The title, the year and Search on one line while they fit. The year's column is as wide as its label on
+   one line: in a column of 5rem the Ukrainian "Рік (необов’язково)" ran under the button, and wrapped, off
+   the title's label. */
 .tmdb-link-search-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5rem auto;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
   align-items: end;
   gap: 0.5rem;
 }
 
-@media (max-width: 560px) {
-  /* The icons only on a phone; each button keeps its label in title=, which also names it. */
-  .tmdb-link-actions .label-text,
-  .tmdb-link-search-fields .label-text {
-    display: none;
-  }
+.tmdb-link-search-fields .ui-label {
+  white-space: nowrap;
+}
 
-  /* The title over the year and Search. */
+/* The inputs fill their columns without asking for a width of their own, which is what a max-content
+   column would otherwise take from the year's: about 20 characters. */
+.tmdb-link-search-fields .ui-input {
+  width: 0;
+  min-width: 100%;
+}
+
+/* The title over the year and Search: on a phone, and where the editor's two columns (from 48rem,
+   search.css) are too narrow to leave a title's worth of room beside the two. */
+@media (max-width: 560px), (min-width: 48rem) and (max-width: 60rem) {
   .tmdb-link-search-fields {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -192,7 +202,25 @@
   }
 }
 
+@media (max-width: 560px) {
+  /* The icons only on a phone; each button keeps its label in title=, which also names it. */
+  .tmdb-link-actions .label-text,
+  .tmdb-link-search-fields .label-text {
+    display: none;
+  }
+}
+
 /* ── the TMDb page (/library/tmdb) ── */
+
+/* The title, and the way back to the Library at the row's right end; under the title where a narrow phone
+   has no room for both. */
+.tmdb-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
 
 /* The current tab's lines, card or rows, and pager, spaced like the page around them. */
 .tmdb-page-panel {

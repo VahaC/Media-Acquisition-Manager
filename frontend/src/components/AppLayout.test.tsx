@@ -4,20 +4,29 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { useConnectionStore } from '@/lib/connection-store'
+import { downloadsApi } from '@/lib/downloads-api'
 import { healthApi } from '@/lib/health-api'
 import { profileApi } from '@/lib/profile-api'
 import { qk } from '@/lib/queries'
-import type { HealthReport, RecommendationSettings } from '@/lib/types'
+import type { DownloadJobList, HealthReport, RecommendationSettings } from '@/lib/types'
 import { apiError } from '@/test/api-error'
 import { member, owner, resetAuthStore, signInAs } from '@/test/auth-session'
 import { resetConnectionStore } from '@/test/connection'
+import { jobsPage } from '@/test/downloads'
 import { allTabsOff, allTabsOn } from '@/test/recommendations'
 
+vi.mock('@/lib/downloads-api')
 vi.mock('@/lib/health-api')
 vi.mock('@/lib/profile-api')
 
 function CrashingPage(): never {
   throw new Error('boom')
+}
+
+/** The server's answer to the header's count: `needsYou` of the user's jobs wait for them. */
+function jobsWaiting(needsYou: number) {
+  vi.mocked(downloadsApi.list).mockImplementation(async (query) =>
+    jobsPage(query, [], 0, { needsYouCount: needsYou, inProgressCount: 4 }))
 }
 
 /** The home link: the logo, then the app name over the version. */
@@ -50,13 +59,16 @@ describe('AppLayout', () => {
   beforeEach(() => {
     resetAuthStore()
     vi.mocked(profileApi.recommendationSettings).mockResolvedValue(allTabsOn)
+    jobsWaiting(0)
     // React reports every caught render error to the console; the boundary adds its own line.
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.mocked(downloadsApi.list).mockReset()
     resetConnectionStore()
+    document.documentElement.scrollTop = 0
   })
 
   it('shows a crashed page\'s fallback inside the content column, under the header', () => {
@@ -290,6 +302,106 @@ describe('AppLayout', () => {
     // Assert
     const nav = within(screen.getByRole('banner')).getByRole('navigation', { name: 'Main' })
     expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('title'))).toEqual(['Library', 'Duplicates', 'Recommendations', 'Jobs'])
+  })
+
+  it.each<[string, number, string, string]>([
+    ['one job', 1, 'Jobs, 1 needs you', '1'],
+    ['several jobs', 12, 'Jobs, 12 need you', '12'],
+    ['more jobs than the badge has room for', 120, 'Jobs, 120 need you', '99+'],
+  ])('counts %s waiting for the user on the Jobs link, in its name and title too', async (_, count, name, badge) => {
+    // Arrange
+    jobsWaiting(count)
+    signInAs(member)
+
+    // Act
+    renderAt('/')
+
+    // Assert
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('title', name)
+    expect(link).toHaveAttribute('href', '/jobs')
+    expect(within(link).getByText(badge)).toHaveClass('app-nav-count')
+    expect(document.querySelectorAll('.app-nav-count')).toHaveLength(1)
+  })
+
+  it.each<[string, () => void, 'success' | 'pending' | 'error']>([
+    ['when no job waits', () => jobsWaiting(0), 'success'],
+    ['while the count loads', () => vi.mocked(downloadsApi.list).mockReturnValue(new Promise<DownloadJobList>(() => {})), 'pending'],
+    ['when the count cannot be read', () => vi.mocked(downloadsApi.list).mockRejectedValue(apiError(500, 'The database is unavailable.')), 'error'],
+  ])('shows no count on the Jobs link %s', async (_, arrange, expected) => {
+    // Arrange
+    arrange()
+    signInAs(member)
+
+    // Act
+    const client = renderAt('/')
+
+    // Assert
+    await vi.waitFor(() => expect(client.getQueryState(qk.downloads.jobs.counts)?.status).toBe(expected))
+    expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('title', 'Jobs')
+    expect(document.querySelector('.app-nav-count')).not.toBeInTheDocument()
+  })
+
+  it('takes the count off the Jobs link once a refresh of it fails', async () => {
+    // Arrange
+    jobsWaiting(2)
+    signInAs(member)
+    const client = renderAt('/')
+    await screen.findByRole('link', { name: 'Jobs, 2 need you' })
+    vi.mocked(downloadsApi.list).mockRejectedValue(apiError(500, 'The database is unavailable.'))
+
+    // Act
+    await client.refetchQueries({ queryKey: qk.downloads.jobs.counts })
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'Jobs' })).toBeInTheDocument()
+    expect(document.querySelector('.app-nav-count')).not.toBeInTheDocument()
+  })
+
+  it('counts no jobs before anyone is signed in', () => {
+    // Arrange
+    const path = '/'
+
+    // Act
+    renderAt(path)
+
+    // Assert
+    expect(downloadsApi.list).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another page', '/library/duplicates'],
+    ['the page already on screen', '/library'],
+    ['the page already on screen, filtered', '/library?search=Aliens'],
+  ])('shows a page from its top when its header link is pressed on %s', async (_, path) => {
+    // Arrange
+    signInAs(member)
+    const user = userEvent.setup()
+    renderAt(path)
+    document.documentElement.scrollTop = 1000
+
+    // Act
+    await user.click(screen.getByRole('link', { name: 'Library' }))
+
+    // Assert
+    expect(screen.getByText('Library content')).toBeInTheDocument()
+    expect(document.documentElement.scrollTop).toBe(0)
+  })
+
+  it.each([
+    ['the home link', () => userEvent.click(screen.getByRole('link', { name: brandName })), '/'],
+    ['a search from the header', () => userEvent.type(screen.getByRole('searchbox'), 'Aliens{Enter}'), '/search'],
+  ])('brings the page already on screen back to its top by %s too', async (_, press, path) => {
+    // Arrange
+    signInAs(member)
+    renderAt(path)
+    document.documentElement.scrollTop = 1000
+
+    // Act
+    await press()
+
+    // Assert
+    expect(document.documentElement.scrollTop).toBe(0)
   })
 
   it('marks the header link of the page on screen', () => {

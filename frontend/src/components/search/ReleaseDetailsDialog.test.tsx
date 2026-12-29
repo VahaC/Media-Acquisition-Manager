@@ -17,8 +17,9 @@ import {
 
 function renderDialog(release: SearchRelease, library: LibraryMatch[] = [aliensMatch]) {
   const onClose = vi.fn()
-  render(<ReleaseDetailsDialog release={release} library={library} onClose={onClose} />)
-  return { onClose, user: userEvent.setup(), dialog: screen.getByRole('dialog') }
+  const onDownload = vi.fn()
+  render(<ReleaseDetailsDialog release={release} library={library} onDownload={onDownload} onClose={onClose} />)
+  return { onClose, onDownload, user: userEvent.setup(), dialog: screen.getByRole('dialog') }
 }
 
 /** The facts the dialog read from the title, as `[term, value]` pairs: the list right under its heading. */
@@ -285,9 +286,9 @@ describe('ReleaseDetailsDialog', () => {
     expect(within(dialog).getByText('Nothing in your library matches this release.')).toBeInTheDocument()
   })
 
-  it('puts Open source first and Close last, and closes from Close', async () => {
+  it('puts Download first, filled, and Close last, and closes from Close', async () => {
     // Arrange
-    const { dialog, onClose, user } = renderDialog(tolokaRemux)
+    const { dialog, onClose, onDownload, user } = renderDialog(tolokaRemux)
     // The footer's Close comes before the corner's ✕, which has the same name.
     const [close] = within(dialog).getAllByRole('button', { name: 'Close' })
 
@@ -296,9 +297,27 @@ describe('ReleaseDetailsDialog', () => {
 
     // Assert
     const footer = close.parentElement!
-    expect([...footer.children].map((control) => control.textContent)).toEqual(['Open source', 'Close'])
+    expect([...footer.children].map((control) => control.textContent)).toEqual(['Download', 'Open source', 'Close'])
+    expect([...footer.children].map((control) => control.classList.contains('ui-button-default'))).toEqual([true, false, false])
     expect(within(footer).getByRole('link', { name: 'Open source' })).toHaveAttribute('href', 'https://toloka.to/t123456')
     expect(onClose).toHaveBeenCalledOnce()
+    expect(onDownload).not.toHaveBeenCalled()
+  })
+
+  it('hands the release on to Download, with what held the focus before it, and leaves closing it to the parent', async () => {
+    // Arrange
+    const row = document.createElement('button')
+    document.body.append(row)
+    row.focus()
+    const { dialog, onClose, onDownload, user } = renderDialog(tolokaRemux)
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Download' }))
+
+    // Assert
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith(row)
+    expect(onClose).not.toHaveBeenCalled()
+    row.remove()
   })
 
   it('says a TV release is listed as TV, and reads its span of years and the seasons it claims', () => {

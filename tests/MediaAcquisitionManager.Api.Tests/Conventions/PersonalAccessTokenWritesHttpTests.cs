@@ -222,6 +222,8 @@ public sealed class PersonalAccessTokenWritesHttpTests : IClassFixture<MediaAcqu
                 "PUT api/profile/recommendations",
                 // MAM-46 — the user's own language for the web app.
                 "PUT api/profile/language",
+                // Filing a failed job away is the user's own hand on the Jobs page.
+                "POST api/downloads/{id:guid}/settle",
                 "DELETE api/recommendations/dismissals/{kind}/{catalogId}",
                 "POST api/recommendations/runs",
                 "POST api/library/scans",

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { startTransition, useState } from 'react'
 import { Loader2, Pencil, Plus, PlugZap, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { IntegrationDialog } from '@/components/integrations/IntegrationDialog'
@@ -14,7 +14,7 @@ import { useAuthStore } from '@/lib/auth-store'
 import { catalogLanguageName } from '@/lib/catalog-languages'
 import { useDeleteIntegration, useIntegrations, useTestIntegration } from '@/lib/queries'
 import type { IntegrationKind, IntegrationSummary } from '@/lib/types'
-import { useDebounced } from '@/lib/use-debounced'
+import { oneOf, useAddressText, useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -23,7 +23,6 @@ import '@/styles/integrations.css' // .integrations-service*, .integrations-addr
 
 /** Per device: a phone and a desktop want different page lengths. */
 const PAGE_SIZE_STORAGE_KEY = 'mam:integrations:pageSize'
-const SEARCH_DEBOUNCE_MS = 300
 /** The kind filter's options, in the order the API lists the kinds. */
 const KINDS: readonly IntegrationKind[] = ['MediaLibrary', 'ReleaseSearch', 'DownloadClient', 'Metadata']
 
@@ -37,9 +36,10 @@ interface RowTestResult {
 /**
  * Settings → Integrations, owner-only: the services the app works with — media libraries, release
  * sources, download clients and (MAM-33) metadata catalogs such as TMDb, which feed the
- * Recommendations page — searched, filtered by kind and paged by the server. Add one, edit it, test
- * its connection from its row, remove it after a confirmation. An integration whose type this
- * version no longer connects to can only be removed, and says why.
+ * Recommendations page — searched, filtered by kind and paged by the server, with the filters and the
+ * page in the address (useListAddress). Add one, edit it, test its connection from its row, remove it
+ * after a confirmation. An integration whose type this version no longer connects to can only be
+ * removed, and says why.
  *
  * A non-owner who opens the address gets the API's 403 sentence in place of the list.
  */
@@ -49,29 +49,21 @@ export function IntegrationsPage() {
   const confirm = useConfirm()
   const remove = useDeleteIntegration()
   const test = useTestIntegration()
-  const [search, setSearch] = useState('')
-  const [kind, setKind] = useState<IntegrationKind | ''>('')
+  // Different filters start again at page 1 (setValues).
+  const { values, page, setValues, setPage } = useListAddress({ search: '', kind: '' })
+  // A kind the address names and the app doesn't know reads as every kind, as the list then shows.
+  const kind = oneOf(values.kind, KINDS, '')
+  // Typing waits for a pause; emptying the box shows every integration at once.
+  const [search, setSearch] = useAddressText(values.search, (text) => setValues({ search: text }))
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  // The page remembers the filters it belongs to, so different filters start again at page 1
-  // without an effect — the idiom of UsersPage, with the kind beside the search.
-  const [paging, setPaging] = useState({ search: '', kind: '', page: 1 })
   // Open with no integration = Add; with one = Edit that one.
   const [dialog, setDialog] = useState<{ integration?: IntegrationSummary } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<RowTestResult | null>(null)
 
-  // Typing waits for a pause; emptying the box shows every integration at once.
-  const debouncedSearch = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS)
-  const appliedSearch = search.trim() === '' ? '' : debouncedSearch
-  // MAM-4 — the stored page is reset on every change of the applied filters, not only derived: kept,
-  // it came back with earlier filters, which by then could lie past the last page. The derivation
-  // below keeps this discarded render off the stale page.
-  const onFilters = paging.search === appliedSearch && paging.kind === kind
-  if (!onFilters) setPaging({ search: appliedSearch, kind, page: 1 })
-  const page = onFilters ? paging.page : 1
-  const filtered = appliedSearch !== '' || kind !== ''
+  const filtered = values.search !== '' || kind !== ''
   const integrations = useIntegrations({
-    search: appliedSearch || undefined,
+    search: values.search || undefined,
     kind: kind || undefined,
     page,
     pageSize,
@@ -79,17 +71,23 @@ export function IntegrationsPage() {
   const { data, error, isLoading, isPlaceholderData } = integrations
   const load = useLoadRetry(integrations)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
+  // The last row of a later page removed: show the page before it rather than an empty one.
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
+  // A page past the last one has no rows, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
 
-  const goToPage = (next: number) => setPaging({ search: appliedSearch, kind, page: next })
-
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    goToPage(1)
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   const clearFilters = () => {
-    setSearch('')
-    setKind('')
+    setValues({ search: '', kind: '' })
+    // The box follows the address, except for text typed a moment ago, which isn't there yet: that goes here.
+    if (values.search === '') setSearch('')
   }
 
   /** Runs one row action; each action reports only its own outcome above the list. */
@@ -133,8 +131,6 @@ export function IntegrationsPage() {
     if (!confirmed) return
     await runAction(async () => {
       await remove.mutateAsync(integration.id)
-      // The last row of a later page is gone: show the page before it rather than an empty one.
-      if (data?.items.length === 1 && page > 1) goToPage(page - 1)
     }, t('actionFailed'))
   }
 
@@ -167,7 +163,7 @@ export function IntegrationsPage() {
             className="ui-input settings-filter"
             value={kind}
             aria-label={t('kindFilter.label')}
-            onChange={(event) => setKind(event.target.value as IntegrationKind | '')}
+            onChange={(event) => setValues({ kind: event.target.value })}
           >
             <option value="">{t('kindFilter.all')}</option>
             {KINDS.map((option) => (
@@ -203,7 +199,7 @@ export function IntegrationsPage() {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
       ) : data && data.items.length === 0 && filtered ? (
         <div className="settings-empty">
@@ -250,7 +246,7 @@ export function IntegrationsPage() {
             pageSize={pageSize}
             pageSizes={PAGE_SIZES}
             totalCount={data.totalCount}
-            onPage={goToPage}
+            onPage={setPage}
             onPageSize={changePageSize}
           />
         </>

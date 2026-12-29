@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useKeepBoth } from '@/components/jobs/use-keep-both'
 import { ActionButton } from '@/components/shared/ActionButton'
 import type { DownloadJob, DownloadJobReplacement } from '@/lib/types'
-import '@/styles/settings-list.css' // .settings-actions .label-text — the label that hides on a phone
+import '@/styles/settings-list.css' // .settings-actions — the row of actions it stands in
+import '@/styles/jobs.css' // .jobs-actions — its label stays on a phone
 
 interface KeepBothButtonProps {
   /** The job the replacement rides on: its release names the confirmation, its client the message. */

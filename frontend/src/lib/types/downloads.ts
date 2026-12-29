@@ -178,6 +178,13 @@ export interface DownloadJob {
   createdUtc: string
   /** UTC with a trailing `Z`. */
   statusChangedUtc: string
+  /**
+   * When the user moved a failed job to Finished; null until then, and for a job that didn't fail. Until it
+   * is set, a failed job is listed under Needs you. UTC with a trailing `Z`.
+   */
+  failureSettledUtc: string | null
+  /** What a search for another release of a failed job's work is made with ("Alien (1979)"); null for any other job. */
+  searchText: string | null
 }
 
 /** MAM-14 — `GET /api/downloads`: one page of the caller's own jobs, newest first. */
@@ -186,7 +193,7 @@ export interface DownloadJobList {
   totalCount: number
   page: number
   pageSize: number
-  /** MAM-41 — how many of the caller's jobs wait for their decision, whatever view was asked: the Needs you tab's count. */
+  /** MAM-41 — how many of the caller's jobs wait for them, whatever view was asked: the Needs you tab's count. */
   needsYouCount: number
   /** MAM-41 — how many of the caller's jobs the app still works on by itself, whatever view was asked: the In progress tab's count. */
   inProgressCount: number
@@ -194,8 +201,8 @@ export interface DownloadJobList {
 
 /**
  * MAM-41 — the views the server sorts every job into, the Jobs page's tabs: NeedsYou while it waits for
- * the caller's decision (its replacement stopped for review or holds copies in the quarantine, or the job
- * needs linking), InProgress while the app still works on it by itself, Finished otherwise. The server
+ * the caller (its replacement stopped for review or holds copies in the quarantine, the job needs linking,
+ * or it failed and the caller hasn't moved it to Finished), InProgress while the app still works on it by itself, Finished otherwise. The server
  * sorts them, so a tab pages and counts every job of its view, not only the ones on screen.
  */
 export type DownloadJobView = 'NeedsYou' | 'InProgress' | 'Finished'

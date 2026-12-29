@@ -50,10 +50,10 @@ describe('LibraryPage with series', () => {
 
   it('lists a series as one card among the movies, and an episode of no series as a card of its own', async () => {
     // Arrange
-    renderPage()
+    const { user } = renderPage()
 
     // Act
-    await screen.findByRole('heading', { level: 2, name: 'Єллоустоун' })
+    await user.click(await screen.findByRole('button', { name: 'Єллоустоун' }))
 
     // Assert
     expect(cardTitles()).toEqual(['Чужі', 'Tom & Jerry Kids', 'Єллоустоун'])
@@ -104,7 +104,8 @@ describe('LibraryPage with series', () => {
     await vi.waitFor(() => expect(lastQuery()?.search).toBe('daybreak'))
 
     // Act
-    await user.click(await screen.findByRole('button', { name: /^Season 1/ }))
+    await user.click(await screen.findByRole('button', { name: 'Єллоустоун' }))
+    await user.click(screen.getByRole('button', { name: /^Season 1/ }))
 
     // Assert
     await screen.findByRole('list', { name: 'Episodes of Season 1' })

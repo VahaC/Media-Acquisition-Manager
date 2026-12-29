@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { CircleAlert, CircleCheck, Loader2, TriangleAlert } from 'lucide-react'
-import { Trans, useTranslation } from 'react-i18next'
+import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import { DownloadDialog } from '@/components/search/DownloadDialog'
@@ -9,12 +9,12 @@ import { MatchBadges } from '@/components/search/MatchBadges'
 import { ReleaseDetailsDialog } from '@/components/search/ReleaseDetailsDialog'
 import { ReleaseFilters, type ReleaseFilterValues } from '@/components/search/ReleaseFilters'
 import { ReleaseRow } from '@/components/search/ReleaseRow'
+import { SearchNarrow, type NarrowFields } from '@/components/search/SearchNarrow'
 import { Banner } from '@/components/shared/Banner'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { ListPager } from '@/components/shared/ListPager'
 import { RetryButton } from '@/components/shared/RetryButton'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { formatNumber } from '@/lib/format'
 import { useCreateSearch, useSearch, useSearchReleases } from '@/lib/queries'
 import { isSearchId, parseSearchQuery, parseTmdbId } from '@/lib/search-query'
@@ -25,25 +25,15 @@ import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
 import '@/styles/settings-list.css' // .settings-* — the toolbar, the empty states and the muted lines
-import '@/styles/auth.css' // .auth-field — the label over each field of the form, as the dialogs lay them out
-import '@/styles/library.css' // .library-works, .library-source-*, .library-link — the cards' column, the source lines, the Library link
-import '@/styles/search.css' // .search-* — the form, the sections, the library's notes and the release list
+import '@/styles/library.css' // .library-works, .library-source-*, .library-link — the cards' column, the source lines, the links
+import '@/styles/search.css' // .search-* — the sections, the library's notes, the releases' head and their list
 
 /** Per device: a phone and a desktop want different page lengths. */
 const PAGE_SIZE_STORAGE_KEY = 'mam:search:pageSize'
 /** A size bound waits for a pause in typing, as the Library's search does. */
 const SIZE_DEBOUNCE_MS = 300
 
-/** The form's fields, as typed. MAM-16 — the title is typed in the header, so it has none. */
-interface SearchForm {
-  year: string
-  /** MAM-32 */
-  season: string
-  imdbId: string
-  tmdbId: string
-}
-
-const EMPTY_FORM: SearchForm = { year: '', season: '', imdbId: '', tmdbId: '' }
+const EMPTY_FORM: NarrowFields = { year: '', season: '', imdbId: '', tmdbId: '' }
 
 /** No filter, the server's default order. */
 const NO_FILTERS: ReleaseFilterValues = { source: '', kind: '', language: '', quality: '', minSize: '', maxSize: '', sort: 'seeders' }
@@ -75,9 +65,9 @@ interface SearchViewProps {
  *
  * MAM-16 — the title comes from the header's search field: Enter there opens `/search?q=<the line>`,
  * and the view makes that search at once, a year in brackets ending the line taken as its year (ADR
- * 0015), then has the search's id put in the address in place of the line. Its own form narrows
- * the search on screen by year, IMDb id and TMDb id: a new search with the same title. Without a
- * search, it says how to start one.
+ * 0015), then has the search's id put in the address in place of the line. Its own form (SearchNarrow),
+ * folded until it is asked for, narrows the search on screen by year, IMDb id and TMDb id: a new search
+ * with the same title. Without a search, it says how to start one.
  *
  * The server stores the search and its releases for a day. The view keeps only its id, in the
  * address (`?id=`), so F5 and Back bring the same search back, and every filter, sort and page reads
@@ -112,6 +102,8 @@ export function SearchView({ onSearched }: SearchViewProps) {
   const create = useCreateSearch()
   const [form, setForm] = useState(EMPTY_FORM)
   const [edited, setEdited] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
+  const formToggle = useRef<HTMLButtonElement>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   // The history entry a search is being made from, while it is: Back to another entry mid-way shows
   // that one as it is, not as searching.
@@ -130,8 +122,8 @@ export function SearchView({ onSearched }: SearchViewProps) {
   // the address on F5, one Back returns to, the one just made — or the year the line asks for (and,
   // MAM-33, the TMDb id beside it).
   const shown = edited ? form : data ? formOf(data) : { ...EMPTY_FORM, year: asked?.year ?? '', tmdbId: asked?.tmdbId ?? '' }
-  // The title "Results for" names and the form narrows: the search on screen's, else the line's.
-  const text = data?.text ?? asked?.text ?? null
+  // The search "Results for" names and the form narrows: the one on screen, else the line's.
+  const named = data ?? asked
   const searching = creatingFrom === entryKey
 
   // A search waits for every source, up to about 20 s for a slow one, so the person may have moved
@@ -152,7 +144,8 @@ export function SearchView({ onSearched }: SearchViewProps) {
   // the line's own, or Apply's after the server refused the line.
   const madeFromLine = useRef(new Map<string, string | null>())
 
-  const start = async (request: SearchRequest, replace: boolean) => {
+  /** Makes the search and moves to its answer; false when it was refused, or came to a page left meanwhile. */
+  const start = async (request: SearchRequest, replace: boolean): Promise<boolean> => {
     const madeFrom = entryKey
     setCreatingFrom(madeFrom)
     if (replace) madeFromLine.current.set(madeFrom, null)
@@ -160,11 +153,18 @@ export function SearchView({ onSearched }: SearchViewProps) {
       const created = await create.mutateAsync(request)
       if (replace) madeFromLine.current.set(madeFrom, created.id)
       // useCreateSearch has cached the answer under its id either way; only the move to it is skipped.
-      if (entryOnScreen.current === madeFrom) onSearched(created.id, replace)
+      if (entryOnScreen.current !== madeFrom) return false
+      onSearched(created.id, replace)
+      return true
     } catch (e: unknown) {
       // Refused: coming back to the line asks again, as opening it afresh would.
       if (replace) madeFromLine.current.delete(madeFrom)
-      if (entryOnScreen.current === madeFrom) setCreateError(getApiErrorMessage(e, t('form.failed')))
+      if (entryOnScreen.current === madeFrom) {
+        setCreateError(getApiErrorMessage(e, t('form.failed')))
+        // The value to put right is in the form.
+        if (fieldRefused(e, request)) setFormOpen(true)
+      }
+      return false
     } finally {
       setCreatingFrom((current) => (current === madeFrom ? null : current))
     }
@@ -184,103 +184,58 @@ export function SearchView({ onSearched }: SearchViewProps) {
     if (line !== '') searchFromAddress(line)
   }, [line, entryKey])
 
-  const edit = (changes: Partial<SearchForm>) => {
+  const edit = (changes: Partial<NarrowFields>) => {
     setForm({ ...shown, ...changes })
     setEdited(true)
   }
 
-  const narrow = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (text === null) return
+  /** Folds the form over the results it brought, with the focus on the button that opens it again. */
+  const foldForm = () => {
+    const focused = document.activeElement
+    // On <body> too: a browser drops the focus of Apply, which is disabled while it searches. Anywhere
+    // else, the person has moved on, and keeps it.
+    if (focused === null || focused === document.body || focused.closest('.search-form') !== null) {
+      formToggle.current?.focus({ preventScroll: true })
+    }
+    setFormOpen(false)
+  }
+
+  const narrow = async () => {
+    if (named === null) return
     setCreateError(null)
     // A show's id has no field: it came with the recommendation and stays with its search, unless
     // another id is typed.
     const tmdbId = shown.tmdbId.trim()
-    void start(
+    const moved = await start(
       {
-        text,
+        text: named.text,
         // Left out rather than sent empty; the server reads what is there and words what is wrong.
         year: shown.year.trim() || undefined,
         season: shown.season.trim() || undefined,
         imdbId: shown.imdbId.trim() || undefined,
         tmdbId: tmdbId || undefined,
-        tmdbTvId: tmdbId === '' ? (data ? data.tmdbTvId : asked?.tmdbTvId) ?? undefined : undefined,
+        tmdbTvId: tmdbId === '' ? named.tmdbTvId ?? undefined : undefined,
       },
       // A new entry, so Back returns to the search before this one; but a `?q=` the server refused
       // is replaced, so Back never returns to a line that has no search.
       asked !== null,
     )
+    if (moved) foldForm()
   }
 
   return (
     <>
-      {text !== null && (
-        <div className="search-narrow">
-          <p className="search-results-head">
-            <span className="search-results-for">
-              {/* The title is a child of the markup, never a value Trans fills in: with escaping off
-                  (i18n.ts), a title holding "<strong>" or "{{text}}" would become markup or a
-                  placeholder instead of showing those characters. */}
-              <Trans
-                t={t}
-                i18nKey="form.resultsFor"
-                components={{ strong: <strong />, text: <span>{text}</span> }}
-              />
-            </span>
-            <span className="search-results-note" role="status" data-running={searching || undefined}>
-              {searching && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-              {searching ? t('form.submitting') : t('form.narrow')}
-            </span>
-          </p>
-          {/* noValidate: the rules live on the server, and its sentence is the one to show. */}
-          <form className="search-form" noValidate onSubmit={narrow}>
-            <div className="search-form-fields">
-              <label className="auth-field">
-                <span className="ui-label">{t('form.year')}{' '}{t('form.optional')}</span>
-                <Input
-                  value={shown.year}
-                  placeholder={t('form.yearPlaceholder')}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  onChange={(event) => edit({ year: event.target.value })}
-                />
-              </label>
-              <label className="auth-field">
-                <span className="ui-label">{t('form.season')}{' '}{t('form.optional')}</span>
-                <Input
-                  value={shown.season}
-                  placeholder={t('form.seasonPlaceholder')}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  onChange={(event) => edit({ season: event.target.value })}
-                />
-              </label>
-              <label className="auth-field">
-                <span className="ui-label">{t('form.imdbId')}{' '}{t('form.optional')}</span>
-                <Input
-                  value={shown.imdbId}
-                  placeholder={t('form.imdbIdPlaceholder')}
-                  autoComplete="off"
-                  onChange={(event) => edit({ imdbId: event.target.value })}
-                />
-              </label>
-              <label className="auth-field">
-                <span className="ui-label">{t('form.tmdbId')}{' '}{t('form.optional')}</span>
-                <Input
-                  value={shown.tmdbId}
-                  placeholder={t('form.tmdbIdPlaceholder')}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  onChange={(event) => edit({ tmdbId: event.target.value })}
-                />
-              </label>
-              <Button type="submit" variant="outline" disabled={searching}>
-                {searching && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                {t('form.apply')}
-              </Button>
-            </div>
-          </form>
-        </div>
+      {named !== null && (
+        <SearchNarrow
+          search={named}
+          searching={searching}
+          open={formOpen}
+          onToggle={() => setFormOpen(!formOpen)}
+          toggleRef={formToggle}
+          fields={shown}
+          onEdit={edit}
+          onApply={() => void narrow()}
+        />
       )}
       {createError && <Banner onDismiss={() => setCreateError(null)}>{createError}</Banner>}
 
@@ -328,13 +283,22 @@ function withTmdbIds(request: SearchRequest, tmdbId: string | null, tmdbTvId: st
 }
 
 /** The search as the form shows it: every field as text, one the search didn't give left blank. */
-function formOf(search: SearchResponse): SearchForm {
+function formOf(search: SearchResponse): NarrowFields {
   return {
     year: search.year === null ? '' : String(search.year),
     season: search.season === null ? '' : String(search.season),
     imdbId: search.imdbId ?? '',
     tmdbId: search.tmdbId ?? '',
   }
+}
+
+/**
+ * Whether the server refused what the form holds: a 400 to a search that gave a year, a season or an id. A
+ * 400 to a title alone is about the title, which the header has.
+ */
+function fieldRefused(error: unknown, request: SearchRequest): boolean {
+  return isAxiosError(error) && error.response?.status === 400
+    && [request.year, request.season, request.imdbId, request.tmdbId].some((value) => value !== undefined)
 }
 
 /** A bare 404: the search expired (a day after it was made) or isn't this user's — the same answer. */
@@ -427,8 +391,7 @@ function LibraryMatchItem({ match, searchText }: { match: LibraryMatch; searchTe
 
 /**
  * How each source answered, then the stored releases filtered, sorted and paged by the server. The
- * page remembers the filters it belongs to, so a change starts again at page 1 without an effect —
- * the idiom of LibraryPage.
+ * page remembers the filters it belongs to, so a change starts again at page 1 without an effect.
  *
  * A search that names its work by an id, as every recommendation's does, lists that work's releases: a
  * tracker's text search is loose, and Toloka answers "The Kid" with "Koukaku Kidoutai" too. The others
@@ -441,8 +404,9 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
   const [otherWorks, setOtherWorks] = useState(false)
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
   const [details, setDetails] = useState<SearchRelease | null>(null)
-  // MAM-13 — the release being sent to a download client; its dialog is mounted only while it is set.
-  const [downloading, setDownloading] = useState<SearchRelease | null>(null)
+  // MAM-13 — the release being sent to a download client; its dialog is mounted only while it is set. With
+  // the row's button to give the focus back to, when Download was pressed in the Details over the row.
+  const [downloading, setDownloading] = useState<{ release: SearchRelease; opener?: Element | null } | null>(null)
 
   // Typing a bound waits for a pause; emptying the box applies at once. A bound that isn't a size
   // is left out (ReleaseFilters says so under the row).
@@ -483,33 +447,33 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
 
   return (
     <section className="search-section" aria-labelledby={titleId}>
-      <h2 id={titleId} className="search-section-title">{t('releases.title')}</h2>
-
-      {search.sources.length === 0 ? (
-        <p className="settings-muted">{t('releases.noSources')}</p>
-      ) : (
-        <ul className="search-sources" aria-label={t('sources.label')}>
-          {search.sources.map((source) => <SourceLine key={source.id} source={source} />)}
-        </ul>
-      )}
+      {/* How the sources answered and how many releases are hidden, beside the title: short facts, which
+          on lines of their own kept the first release down the page. */}
+      <div className="search-releases-head">
+        <h2 id={titleId} className="search-section-title">{t('releases.title')}</h2>
+        {search.sources.length === 0 ? (
+          <p className="settings-muted">{t('releases.noSources')}</p>
+        ) : (
+          <ul className="search-sources" aria-label={t('sources.label')}>
+            {search.sources.map((source) => <SourceLine key={source.id} source={source} />)}
+          </ul>
+        )}
+        {data && data.otherWorksCount > 0 && (
+          <p className="settings-muted search-other-works">
+            {t(otherWorks ? 'releases.otherWorksListed' : 'releases.otherWorksHidden', {
+              count: data.otherWorksCount,
+              value: formatNumber(data.otherWorksCount),
+            })}{' '}
+            <button type="button" className="library-link" onClick={() => setOtherWorks(!otherWorks)}>
+              {t(otherWorks ? 'releases.hideOtherWorks' : 'releases.showOtherWorks')}
+            </button>
+          </p>
+        )}
+      </div>
 
       {/* Nothing to filter when no source listed anything. */}
       {hasReleases && (
         <ReleaseFilters sources={search.sources} facets={search.facets} values={filters} onChange={setFilters} />
-      )}
-
-      {data && data.otherWorksCount > 0 && (
-        <div className="search-other-works">
-          <p className="settings-muted">
-            {t(otherWorks ? 'releases.otherWorksListed' : 'releases.otherWorksHidden', {
-              count: data.otherWorksCount,
-              value: formatNumber(data.otherWorksCount),
-            })}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOtherWorks(!otherWorks)}>
-            {t(otherWorks ? 'releases.hideOtherWorks' : 'releases.showOtherWorks')}
-          </Button>
-        </div>
       )}
 
       {/* The search expiring under a kept page is the same 404 as on its first load, with no Retry. */}
@@ -557,7 +521,7 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
                   release={release}
                   library={search.library}
                   onDetails={() => setDetails(release)}
-                  onDownload={() => setDownloading(release)}
+                  onDownload={() => setDownloading({ release })}
                 />
               </li>
             ))}
@@ -576,9 +540,23 @@ function ReleasesSection({ search }: { search: SearchResponse }) {
       ) : null}
 
       {details && (
-        <ReleaseDetailsDialog release={details} library={search.library} onClose={() => setDetails(null)} />
+        <ReleaseDetailsDialog
+          release={details}
+          library={search.library}
+          onDownload={(opener) => {
+            setDetails(null)
+            setDownloading({ release: details, opener })
+          }}
+          onClose={() => setDetails(null)}
+        />
       )}
-      {downloading && <DownloadDialog release={downloading} onClose={() => setDownloading(null)} />}
+      {downloading && (
+        <DownloadDialog
+          release={downloading.release}
+          opener={downloading.opener}
+          onClose={() => setDownloading(null)}
+        />
+      )}
     </section>
   )
 }

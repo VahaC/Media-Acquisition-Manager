@@ -12,7 +12,7 @@ namespace MediaAcquisitionManager.Api.Mapping;
 /// <inheritdoc cref="IDownloadMapper"/>
 public sealed class DownloadMapper(IRequestTexts texts) : IDownloadMapper
 {
-    public DownloadJobDto ToDto(DownloadJobEntity job, string releaseTitle, string sourceName, bool forOwner) =>
+    public DownloadJobDto ToDto(DownloadJobEntity job, string releaseTitle, string sourceName, string? searchText, bool forOwner) =>
         new(
             job.Id,
             job.ReleaseId,
@@ -31,7 +31,9 @@ public sealed class DownloadMapper(IRequestTexts texts) : IDownloadMapper
             job.OverwriteCheck,
             job.CreatedUtc,
             job.StatusChangedUtc,
-            DestinationKind: job.DestinationKind);
+            DestinationKind: job.DestinationKind,
+            FailureSettledUtc: job.FailureSettledUtc,
+            SearchText: searchText);
 
     public DownloadJobFileDto ToDto(DownloadJobFileEntity file) =>
         new(file.Position, file.RelativePath, file.SizeBytes, file.Progress, file.IsWanted);

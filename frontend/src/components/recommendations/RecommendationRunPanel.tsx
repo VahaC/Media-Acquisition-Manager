@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert, CircleCheck, Loader2, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Banner } from '@/components/shared/Banner'
@@ -13,9 +13,9 @@ import { isRunUnderWay } from '@/lib/recommendations'
 import type { RecommendationRun, RecommendationRunStage } from '@/lib/types'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { getApiErrorMessage } from '@/lib/utils'
-import '@/styles/settings-list.css' // .settings-muted — the Loading… line
-import '@/styles/library.css' // .library-sources, .library-source* — the row, its status line and its button, as the Library's sources lay them out
-import '@/styles/jobs.css' // .jobs-progress* — the bar under a running computation's line, a download's bar on the Jobs page
+import '@/styles/run-bar.css' // .run-bar* — the compact bar: the status, the note and the button in one line
+import '@/styles/library.css' // .library-source-status, -actions — the status line and the button's row
+import '@/styles/jobs.css' // .jobs-progress* — the bar beside a running computation's line, a download's bar on the Jobs page
 
 /** Date and time without the seconds, as the Library's sync panel shows a run. */
 const INSTANT_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
@@ -29,19 +29,20 @@ interface RecommendationRunPanelProps {
 }
 
 /**
- * MAM-33 — how the lists were last computed, polled while a computation is under way, laid out like a
- * source of the Library's sync panel. Everyone sees when the lists were computed; the owner alone reads
- * why a computation failed (the sentence can name the catalog's address) and has Recompute now, which
- * everyone else doesn't get at all: they have nothing to start. A refused start says why under the line.
+ * MAM-33 — how the lists were last computed, polled while a computation is under way: one compact bar
+ * above the tabs, as it is read rarely and pressed more rarely still, and the works under it are what the
+ * page is for. Everyone sees when the lists were computed and that each library sync computes them again;
+ * the owner alone reads why a computation failed (the sentence can name the catalog's address) and has
+ * Recompute now. Everyone else has no button, having nothing to start, and reads that only the owner can.
+ * A refused start says why under the line.
  *
  * A first computation reads every library work from the catalog and takes minutes, so while one runs
- * the line says what it is doing, how far through that it is and when it started, with a bar under it
+ * the line says what it is doing, how far through that it is and when it started, with a bar beside it
  * when the stage counts: "Computing" alone read as stuck.
  */
 export function RecommendationRunPanel({ catalogConnected }: RecommendationRunPanelProps) {
   const { t } = useTranslation(['recommendations', 'common'])
   const isOwner = useAuthStore((state) => state.user?.isOwner === true)
-  const titleId = useId()
   const latest = useLatestRecommendationRun()
   const { data, error, isLoading, dataUpdatedAt } = latest
   const load = useLoadRetry(latest)
@@ -62,62 +63,64 @@ export function RecommendationRunPanel({ catalogConnected }: RecommendationRunPa
   const label = start.isPending ? t('run.starting') : t('run.recompute')
 
   return (
-    <section className="ui-card" aria-labelledby={titleId}>
-      <div className="ui-card-header">
-        <h2 id={titleId} className="ui-card-title">{t('run.title')}</h2>
-        <p className="ui-card-description">{t('run.description')}</p>
-      </div>
-      <div className="ui-card-content library-sources">
-        {/* Outside the ternary below, so a failed poll adds a line above the last known status. */}
-        {error && data !== undefined && (
-          <Banner action={<RetryButton onRetry={() => latest.refetch()} />}>
-            {t('run.refreshFailed')}{' '}
-            {getApiErrorMessage(error)}
-          </Banner>
-        )}
-        {load.error ? (
-          <ErrorState title={t('run.loadFailed')} onRetry={load.retry} retrying={load.retrying}>
-            {getApiErrorMessage(load.error)}
-          </ErrorState>
-        ) : isLoading ? (
-          <p className="settings-muted">{t('common:loading')}</p>
-        ) : data !== undefined ? (
-          <div className="library-source">
-            <div className="library-source-body">
-              {/* How long ago the run started is measured from the poll's answer, so it moves on
-                  with each poll rather than from a clock of its own. */}
-              <RunLine run={data} now={dataUpdatedAt} />
-              {data?.status === 'Running' && <StageProgress run={data} />}
-              {startError && (
-                // `alert`, not the run line's `status`: the refusal answers the click, read out at once.
-                <p role="alert" className="library-source-status" data-status="Failed">
-                  <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{startError}</span>
+    <section className="ui-card run-bar" aria-label={t('run.title')}>
+      {/* Outside the ternary below, so a failed poll adds a line above the last known status. */}
+      {error && data !== undefined && (
+        <Banner action={<RetryButton onRetry={() => latest.refetch()} />}>
+          {t('run.refreshFailed')}{' '}
+          {getApiErrorMessage(error)}
+        </Banner>
+      )}
+      {load.error ? (
+        <ErrorState title={t('run.loadFailed')} onRetry={load.retry} retrying={load.retrying}>
+          {getApiErrorMessage(load.error)}
+        </ErrorState>
+      ) : (
+        <div className="run-bar-row">
+          {isLoading ? (
+            <p className="run-bar-note">{t('common:loading')}</p>
+          ) : data !== undefined ? (
+            <>
+              <div className="run-bar-lines">
+                {/* How long ago the run started is measured from the poll's answer, so it moves on
+                    with each poll rather than from a clock of its own. */}
+                <RunLine run={data} now={dataUpdatedAt} />
+                {data?.status === 'Running' && <StageProgress run={data} />}
+                <p className="run-bar-note">
+                  {t('run.description')}
+                  {!isOwner && ` ${t('run.notOwner')}`}
                 </p>
-              )}
-            </div>
-            {isOwner && (
-              <div className="library-source-actions">
-                <DisabledReason reason={reason}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    title={label}
-                    disabled={reason !== undefined || start.isPending}
-                    onClick={() => void recompute()}
-                  >
-                    {start.isPending || isRunUnderWay(data)
-                      ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      : <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                    <span className="label-text">{label}</span>
-                  </Button>
-                </DisabledReason>
               </div>
-            )}
-          </div>
-        ) : null}
-      </div>
+              {isOwner && (
+                <div className="library-source-actions">
+                  <DisabledReason reason={reason}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      title={label}
+                      disabled={reason !== undefined || start.isPending}
+                      onClick={() => void recompute()}
+                    >
+                      {start.isPending || isRunUnderWay(data)
+                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        : <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                      <span className="label-text">{label}</span>
+                    </Button>
+                  </DisabledReason>
+                </div>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+      {startError && (
+        // `alert`, not the run line's `status`: the refusal answers the click, read out at once.
+        <p role="alert" className="library-source-status" data-status="Failed">
+          <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{startError}</span>
+        </p>
+      )}
     </section>
   )
 }
@@ -167,7 +170,7 @@ function RunLine({ run, now }: { run: RecommendationRun | null; now: number }) {
 }
 
 /**
- * How far through its stage a running computation is: a bar, with the share done beside it, under the
+ * How far through its stage a running computation is: a bar, with the share done beside it, after the
  * line that says it in words. The look of a download's bar on the Jobs page; named after the stage, and
  * read out as "240 of 815" rather than a percentage. Nothing for a stage without counts, or none yet.
  */

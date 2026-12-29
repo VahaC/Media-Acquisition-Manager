@@ -19,13 +19,16 @@
     "duplicates": "Duplicates",
     "recommendations": "Recommendations",
     "jobs": "Jobs",
+    "jobsWaiting_one": "Jobs, {{value}} needs you",
+    "jobsWaiting_other": "Jobs, {{value}} need you",
+    "countOver": "{{value}}+",
     "integrations": "Integrations",
     "destinations": "Destinations",
     "mediaFolders": "Media folders",
     "users": "Users"
   },
   "headerSearch": {
-    "placeholder": "Search a movie or a series by title, e.g. Interstellar (2014)",
+    "placeholder": "Interstellar (2014)",
     "hint": "Press / to search",
     "key": "/"
   },

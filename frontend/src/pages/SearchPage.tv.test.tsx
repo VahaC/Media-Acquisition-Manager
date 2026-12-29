@@ -34,6 +34,10 @@ function openStored() {
 
 const seasonField = () => screen.getByRole('textbox', { name: 'Season (optional)' })
 
+/** Opens the form that narrows the search, once there is one. */
+const openForm = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Narrow' }))
+
 describe('SearchPage for a series', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -43,15 +47,16 @@ describe('SearchPage for a series', () => {
       releasesPage(query, query.kind === 'Tv' ? [yellowstonePack] : [tolokaRemux, yellowstonePack]))
   })
 
-  it('lists a series the search found as a card with its seasons, and why it matched', async () => {
+  it('lists a series the search found as a card with why it matched, which opens on its seasons', async () => {
     // Arrange
-    openStored()
+    const { user } = openStored()
+    const library = await screen.findByRole('region', { name: 'In your library' })
+    const card = await within(library).findByRole('article', { name: 'Єллоустоун' })
 
     // Act
-    const library = await screen.findByRole('region', { name: 'In your library' })
+    await user.click(within(card).getByRole('button', { name: 'Єллоустоун' }))
 
     // Assert
-    const card = await within(library).findByRole('article', { name: 'Єллоустоун' })
     expect(within(card).getByText('Series')).toBeInTheDocument()
     expect(within(card).getByRole('list', { name: 'Seasons' })).toBeInTheDocument()
     expect(within(within(card).getByRole('list', { name: 'Why it matched' })).getAllByRole('listitem')
@@ -85,15 +90,18 @@ describe('SearchPage for a series', () => {
     expect(screen.getByRole('article', { name: yellowstonePack.title })).toBeInTheDocument()
   })
 
-  it('shows the season the search on screen was narrowed by in the form', async () => {
+  it('names the season the search on screen was narrowed by, and shows it in the form', async () => {
     // Arrange
     vi.mocked(searchApi.get).mockResolvedValue({ ...yellowstoneSearch, season: 0 })
+    const { user } = openStored()
 
     // Act
-    openStored()
+    await openForm(user)
 
     // Assert
-    await vi.waitFor(() => expect(seasonField()).toHaveValue('0'))
+    expect(within(screen.getByRole('list', { name: 'Narrowed by' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['Year 2018', 'Specials'])
+    expect(seasonField()).toHaveValue('0')
     expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveValue('2018')
   })
 
@@ -102,7 +110,8 @@ describe('SearchPage for a series', () => {
     const nextId = '5ea4c000-0000-4000-8000-000000000002'
     vi.mocked(searchApi.create).mockResolvedValue(searchOf({ ...yellowstoneSearch, id: nextId, season: 2 }))
     const { user } = openStored()
-    await vi.waitFor(() => expect(seasonField()).toHaveValue(''))
+    await openForm(user)
+    expect(seasonField()).toHaveValue('')
     expect(seasonField()).toHaveAttribute('placeholder', '1')
 
     // Act

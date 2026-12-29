@@ -1,11 +1,13 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import type { LibraryWork } from '@/lib/types'
 import { aliens, continental, unknownWork } from '@/test/library'
 
-function renderCard(work: LibraryWork) {
+/** The card of `work`, opened by its button: the versions and the ids are inside. */
+function renderOpen(work: LibraryWork) {
   render(<LibraryWorkCard work={work} />)
+  fireEvent.click(screen.getByRole('button', { name: work.title ?? 'Unknown title' }))
   return screen.getByRole('article')
 }
 
@@ -27,7 +29,7 @@ describe('LibraryWorkCard', () => {
     const work = aliens
 
     // Act
-    const card = renderCard(work)
+    const card = renderOpen(work)
 
     // Assert
     expect(screen.getByRole('heading', { level: 2, name: 'Чужі' })).toBeInTheDocument()
@@ -42,7 +44,7 @@ describe('LibraryWorkCard', () => {
     const work = aliens
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     const badges = within(screen.getByRole('list', { name: 'Identifiers' })).getAllByRole('listitem')
@@ -56,11 +58,13 @@ describe('LibraryWorkCard', () => {
     const work = continental
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     const badges = within(screen.getByRole('list', { name: 'Identifiers' })).getAllByRole('listitem')
-    expect(badges.map((badge) => badge.textContent)).toEqual(['IMDb tt29669983', 'No TMDb id'])
+    expect(badges.map((badge) => badge.textContent)).toEqual(['IMDb tt29669983'])
+    const warnings = within(screen.getByRole('list', { name: 'Warnings' })).getAllByRole('listitem')
+    expect(warnings.map((warning) => warning.textContent)).toEqual(['No TMDb id'])
     expect(screen.getByText('No TMDb id')).toHaveClass('ui-badge', 'library-badge-warning')
   })
 
@@ -69,7 +73,7 @@ describe('LibraryWorkCard', () => {
     const work: LibraryWork = { ...continental, originalTitle: 'The Continental' }
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.queryByText(/^Original title:/)).not.toBeInTheDocument()
@@ -78,7 +82,7 @@ describe('LibraryWorkCard', () => {
   it('orders the versions by edition label and shows the file of an opened one as its name over its folder', async () => {
     // Arrange — the fixture has Theatrical Cut first.
     const user = userEvent.setup()
-    renderCard(aliens)
+    renderOpen(aliens)
 
     // Act
     await user.click(rowOf('Theatrical Cut'))
@@ -96,7 +100,7 @@ describe('LibraryWorkCard', () => {
   it('shows the size of every version in its row, and the app path the mappings gave and the library once opened', async () => {
     // Arrange
     const user = userEvent.setup()
-    renderCard(aliens)
+    renderOpen(aliens)
 
     // Act
     await user.click(rowOf('Theatrical Cut'))
@@ -116,7 +120,7 @@ describe('LibraryWorkCard', () => {
     const work = continental
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.queryByText(/^In this app:/)).not.toBeInTheDocument()
@@ -126,7 +130,7 @@ describe('LibraryWorkCard', () => {
   it('says unknown for every value the library did not report, and why a file has no app path', async () => {
     // Arrange
     const user = userEvent.setup()
-    renderCard(unknownWork)
+    renderOpen(unknownWork)
 
     // Act
     await user.click(rowOf('Version 1'))
@@ -139,8 +143,9 @@ describe('LibraryWorkCard', () => {
     expect(screen.getByText('Library unknown')).toBeInTheDocument()
     expect(screen.getByText('No path mapping of “Home Jellyfin” covers /srv/other/untitled.mkv.')).toBeInTheDocument()
     expect(screen.queryByText(/^In this app:/)).not.toBeInTheDocument()
-    const badges = within(screen.getByRole('list', { name: 'Identifiers' })).getAllByRole('listitem')
-    expect(badges.map((badge) => badge.textContent)).toEqual(['No IMDb id', 'No TMDb id'])
+    const warnings = within(screen.getByRole('list', { name: 'Warnings' })).getAllByRole('listitem')
+    expect(warnings.map((warning) => warning.textContent)).toEqual(['No IMDb id', 'No TMDb id'])
+    expect(screen.queryByRole('list', { name: 'Identifiers' })).not.toBeInTheDocument()
   })
 
   it('says when a version has no file, and when a file has no app path without a reason', async () => {
@@ -151,7 +156,7 @@ describe('LibraryWorkCard', () => {
       ...unknownWork,
       versions: [withoutFile, { ...withFile, files: [{ ...withFile.files[0], pathProblem: null }] }],
     }
-    renderCard(work)
+    renderOpen(work)
 
     // Act
     await user.click(rowOf('Version 1'))
@@ -169,7 +174,7 @@ describe('LibraryWorkCard', () => {
     const work: LibraryWork = { ...continental, versions: [] }
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('No versions reported.')).toBeInTheDocument()
@@ -185,7 +190,7 @@ describe('LibraryWorkCard', () => {
     const work: LibraryWork = { ...continental, versions: [{ ...version, files: [file] }] }
 
     // Act
-    renderCard(work)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText('Taken.mkv')).toBeInTheDocument()

@@ -10,6 +10,7 @@ import { RetryButton } from '@/components/shared/RetryButton'
 import { formatFileSize } from '@/lib/format'
 import { splitPath } from '@/lib/library-versions'
 import { useCopyRemovals } from '@/lib/queries'
+import { useLastPage } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -18,8 +19,12 @@ import '@/styles/library.css' // .library-source-warning, .library-link — the 
 import '@/styles/duplicates.css' // .duplicates-groups — the column of cards
 
 interface RemovedCopiesProps {
+  /** The page in the Duplicates page's address, which is this tab's own while it is open. */
+  page: number
+  onPage: (page: number) => void
   /** The Duplicates page's page size, one preference per device for every tab. */
   pageSize: number
+  /** Another page size, which starts again at page 1. */
   onPageSize: (size: number) => void
 }
 
@@ -56,19 +61,21 @@ function focusOnMount(node: HTMLElement | null) {
  * with the reason, and the tab says so once, with the way to the Media folders page, as the Download dialog
  * does.
  *
- * The tab starts at page 1 each time it opens, and moves to the last page there is when an action leaves
- * fewer removals than the page on screen needs.
+ * Its page is in the address, so Back and F5 keep it; the tab starts at page 1 when it is picked, and moves
+ * to the last page there is when an action leaves fewer removals than the page on screen needs.
  */
-export function RemovedCopies({ pageSize, onPageSize }: RemovedCopiesProps) {
+export function RemovedCopies({ page, onPage, pageSize, onPageSize }: RemovedCopiesProps) {
   const { t } = useTranslation(['duplicates', 'common'])
-  const [page, setPage] = useState(1)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const removals = useCopyRemovals({ page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = removals
   const load = useLoadRetry(removals)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
-  // Only on this page's own answer, not the one kept on screen while it loads.
-  if (data && !isPlaceholderData && page > pages) setPage(pages)
+  // Only on this page's own answer, not the one kept on screen while it loads. The outcome stays: it is what
+  // the action that emptied the page did.
+  useLastPage(page, data && !isPlaceholderData ? pages : null, onPage)
+  // A page past the last one has no copies, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
   // A failure stays on its card while the list has the card; above the list once it hasn't.
   const failedOnCard = outcome?.tone === 'error' && data !== undefined && data.items.some((removal) => removal.id === outcome.removalId)
   // The switched-off line only where it holds something: a card the switch alone keeps from acting.
@@ -77,13 +84,13 @@ export function RemovedCopies({ pageSize, onPageSize }: RemovedCopiesProps) {
   // The outcome belongs to the page it was made on, as the Duplicates page's short rows do: on another page a
   // failure whose card isn't there would come up as a banner and take the focus from the pager.
   const goToPage = (next: number) => {
-    setPage(next)
+    onPage(next)
     setOutcome(null)
   }
 
   const changePageSize = (next: number) => {
     onPageSize(next)
-    goToPage(1)
+    setOutcome(null)
   }
 
   return (
@@ -109,7 +116,7 @@ export function RemovedCopies({ pageSize, onPageSize }: RemovedCopiesProps) {
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
       ) : data && data.totalCount === 0 ? (
         <div className="settings-empty">

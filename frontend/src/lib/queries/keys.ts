@@ -29,8 +29,8 @@ export const qk = {
    * sent it (useJobActionsPending).
    */
   actions: {
-    /** A job's Cancel; its variables are the job's id. */
-    cancelJob: ['actions', 'downloads', 'cancel'] as const,
+    /** Every action on a job itself, its Cancel and Move to Finished; its variables are the job's id. */
+    job: ['actions', 'downloads'] as const,
     /** Every owner's action on a replacement; its variables are the replacement's id, or carry it as `id`. */
     replacement: ['actions', 'replacements'] as const,
   },
@@ -154,6 +154,8 @@ export const qk = {
       lists: ['downloads', 'jobs', 'list'] as const,
       /** The whole query object is part of the key, so each page and filter is cached apart. */
       list: (query: DownloadJobsQuery) => ['downloads', 'jobs', 'list', query] as const,
+      /** How many jobs wait for the user and how many run; under the lists, as what moves a job moves both. */
+      counts: ['downloads', 'jobs', 'list', 'counts'] as const,
       /** One job; its files sit under it. */
       detail: (id: string) => ['downloads', 'jobs', id] as const,
       /** Every page of one job's files: what a move of the job invalidates. */

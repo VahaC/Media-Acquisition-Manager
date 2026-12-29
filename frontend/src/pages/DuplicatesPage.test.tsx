@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { copyRemovalsApi } from '@/lib/copy-removals-api'
 import { duplicatesApi } from '@/lib/duplicates-api'
@@ -20,10 +20,16 @@ vi.mock('@/lib/copy-removals-api')
 // the address, the query each tab sends the server, its paging, and the states of its list. MAM-40 — the
 // tabs in plain words, Dismissed as Kept as they are, and the owner's Removed copies last.
 
-/** The address the page is at, so a test can read what the tabs put there. */
+/** The address the page is at, so a test can read what the tabs and the pager put there. */
 function Address() {
   const location = useLocation()
   return <output aria-label="Address">{location.pathname + location.search}</output>
+}
+
+/** Another page of the app, with the browser's Back. */
+function Elsewhere() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => void navigate(-1)}>Back</button>
 }
 
 function renderPage(path = '/library/duplicates', signedIn: CurrentUser = owner) {
@@ -35,7 +41,9 @@ function renderPage(path = '/library/duplicates', signedIn: CurrentUser = owner)
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/library/duplicates" element={<DuplicatesPage />} />
+            <Route path="/jobs" element={<Elsewhere />} />
           </Routes>
+          <Link to="/jobs">Jobs</Link>
           <Address />
         </MemoryRouter>
       </ConfirmProvider>
@@ -55,7 +63,7 @@ const cardTitles = () =>
 
 const everyClass: LibraryDuplicateGroup[] = [sameFileGroup, byteIdenticalGroupOf(), sameWorkGroup, possibleGroupOf()]
 
-const lead = 'The files in your library that are one file under two names, exact copies, different files of one film or episode, or maybe the same film, each group with the evidence behind it. Removing a copy moves it into the quarantine folder of its media folder, where you can restore it or delete it permanently under Removed copies; keeping copies as they are, or confirming a possible match, removes nothing.'
+const lead = 'Films and episodes you have, or may have, in more than one file. A removed copy goes to the quarantine and can be put back.'
 
 /** The tabs every signed-in user has, in their order. */
 const memberTabs = ['All', 'One file, two names', 'Exact copies', 'Same film, different files', 'Maybe the same film', 'Kept as they are']
@@ -67,7 +75,7 @@ describe('DuplicatesPage', () => {
     vi.mocked(duplicatesApi.list).mockImplementation(async (query) => duplicatesPage(query, everyClass))
   })
 
-  it('shows a member its title, what removing does, and the six tabs on All, asking for every group but the dismissed ones', async () => {
+  it('shows a member its title, what it lists with where a removed copy goes, and the six tabs on All, asking for every group but the dismissed ones', async () => {
     // Arrange
     const signedIn = member
 
@@ -207,6 +215,49 @@ describe('DuplicatesPage', () => {
     ])
   })
 
+  it('puts the page in the address, and takes it out on page 1 and on another tab', async () => {
+    // Arrange
+    vi.mocked(duplicatesApi.list).mockImplementation(async (query) => duplicatesPage(query, [possibleGroupOf()], 60))
+    const { user } = renderPage('/library/duplicates?tab=Possible')
+    await screen.findByText('1–25 of 60')
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–50 of 60')
+    const secondPage = address()
+    await user.click(screen.getByRole('button', { name: 'Page 1' }))
+    await screen.findByText('1–25 of 60')
+    const firstPage = address()
+    await user.click(screen.getByRole('button', { name: 'Page 3' }))
+    await screen.findByText('51–60 of 60')
+    await user.click(screen.getByRole('tab', { name: 'Exact copies' }))
+
+    // Assert
+    expect(secondPage).toBe('/library/duplicates?tab=Possible&page=2')
+    expect(firstPage).toBe('/library/duplicates?tab=Possible')
+    expect(await screen.findByText('1–25 of 60')).toBeInTheDocument()
+    expect(address()).toBe('/library/duplicates?tab=ByteIdentical')
+  })
+
+  it('comes back to the tab and the page it was left on', async () => {
+    // Arrange
+    vi.mocked(duplicatesApi.list).mockImplementation(async (query) => duplicatesPage(query, [possibleGroupOf()], 30))
+    const { user } = renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Maybe the same film' }))
+    await user.click(await screen.findByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–30 of 30')
+    await user.click(screen.getByRole('link', { name: 'Jobs' }))
+    vi.mocked(duplicatesApi.list).mockClear()
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Back' }))
+
+    // Assert
+    expect(await screen.findByText('26–30 of 30')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Maybe the same film' })).toHaveAttribute('aria-selected', 'true')
+    expect(vi.mocked(duplicatesApi.list).mock.calls.map(([query]) => query)).toEqual([{ class: 'Possible', page: 2, pageSize: 25 }])
+  })
+
   it('asks for the page size picked, from page 1, and keeps it for this device', async () => {
     // Arrange
     vi.mocked(duplicatesApi.list).mockImplementation(async (query) => duplicatesPage(query, [sameFileGroup], 30))
@@ -220,7 +271,12 @@ describe('DuplicatesPage', () => {
 
     // Assert
     expect(await screen.findByText('1–10 of 30')).toBeInTheDocument()
-    expect(lastQuery()).toEqual({ page: 1, pageSize: 10 })
+    // Page 2 is never asked for in the new length on the way there.
+    expect(vi.mocked(duplicatesApi.list).mock.calls.map(([query]) => query)).toEqual([
+      { page: 1, pageSize: 25 },
+      { page: 2, pageSize: 25 },
+      { page: 1, pageSize: 10 },
+    ])
     expect(localStorage.getItem('mam:duplicates:pageSize')).toBe('10')
   })
 
@@ -240,6 +296,7 @@ describe('DuplicatesPage', () => {
     // Assert
     expect(await screen.findByText('1–20 of 20')).toBeInTheDocument()
     expect(lastQuery()).toEqual({ page: 1, pageSize: 25 })
+    expect(address()).toBe('/library/duplicates')
   })
 
   it('says Loading… rather than show the last tab\'s groups while another tab loads', async () => {

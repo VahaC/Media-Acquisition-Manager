@@ -8,10 +8,9 @@ import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { i18n } from '@/lib/i18n'
 import { libraryLinksApi } from '@/lib/library-links-api'
 import { qk } from '@/lib/queries'
-import type { CurrentUser } from '@/lib/types'
 import { LibraryTmdbPage } from '@/pages/LibraryTmdbPage'
 import { apiError } from '@/test/api-error'
-import { member, owner, signInAs } from '@/test/auth-session'
+import { owner, signInAs } from '@/test/auth-session'
 import {
   catchUpOf,
   confidentPage,
@@ -32,7 +31,8 @@ vi.mock('@/lib/recommendations-api')
 // identified yet and, after one question that says what Jellyfin will replace, queues them all; the
 // background worker identifies them and the panel follows the batch as "done of total". Afterwards it
 // says how many links were refused or failed, with a button to the Not identified tab. A link queued
-// from the dialog or the Review tab carries no batch, and the panel still learns when it ends.
+// from the dialog or the Review tab carries no batch, and the panel still learns when it ends. With
+// nothing to say it is not on the page at all, so the tabs are at the top of it.
 
 /** The address the page is at, so a test can read what "Show them" put there. */
 function Address() {
@@ -41,8 +41,8 @@ function Address() {
 }
 
 /** `translations`: the i18n instance the page reads its text from, the app's own unless a test brings one. */
-function renderPage(signedIn: CurrentUser = owner, translations: I18n = i18n) {
-  signInAs(signedIn)
+function renderPage(translations: I18n = i18n) {
+  signInAs(owner)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <I18nextProvider i18n={translations}>
@@ -63,8 +63,12 @@ function renderPage(signedIn: CurrentUser = owner, translations: I18n = i18n) {
 
 const address = () => screen.getByRole('status', { name: 'Address' }).textContent
 
-/** The panel, by its heading. */
+/** The panel, by its name; it comes with the first answer that gives it something to say. */
 const panel = () => screen.getByRole('region', { name: 'Update Jellyfin' })
+const findPanel = () => screen.findByRole('region', { name: 'Update Jellyfin' })
+const noPanel = () => expect(screen.queryByRole('region', { name: 'Update Jellyfin' })).not.toBeInTheDocument()
+/** A line of the panel, once both are there. */
+const findLine = async (text: string | RegExp) => within(await findPanel()).findByText(text)
 const updateButton = () => within(panel()).getByRole('button', { name: 'Update Jellyfin' })
 
 /** How many links the lists hold: waiting or being identified (Pending), and refused or failed (NotWritten). */
@@ -135,17 +139,15 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     vi.useRealTimers()
   })
 
-  it('says how many links are not identified yet above the suggestions, with the button on and the plain statement in the description', async () => {
+  it('says how many links are not identified yet above the suggestions, with the button on and what it replaces beside it', async () => {
     // Arrange
     renderPage()
 
     // Act
-    const toIdentify = await within(panel()).findByText('Links not identified yet: 223')
+    const toIdentify = await findLine('Links not identified yet: 223')
 
     // Assert
-    expect(panel()).toHaveTextContent('it replaces the item\'s title, overview and images with TMDb\'s')
-    expect(panel()).toHaveTextContent('there is no undo')
-    expect(panel()).toHaveTextContent('Your files and folders are not touched.')
+    expect(panel()).toHaveTextContent('Jellyfin still shows their old titles, overviews and images. Updating replaces them with TMDb\'s; there is no undo.')
     expect(panel()).not.toHaveTextContent(/rating/)
     expect(toIdentify.closest('[role="status"]')).not.toBeNull()
     expect(within(panel()).queryByText(/refused or failed/)).not.toBeInTheDocument()
@@ -157,18 +159,48 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     expect(notWrittenCountAsks()).toEqual([[{ filter: 'NotWritten', page: 1, pageSize: 1 }]])
   })
 
-  it('keeps the button off with the reason when every link the app can identify is identified', async () => {
+  it('is not on the page when every link is identified, none was refused and nothing runs', async () => {
     // Arrange
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 0 }))
+
+    // Act
+    renderPage()
+
+    // Assert
+    await screen.findByText(/^Suggestions prepared/)
+    await vi.waitFor(() => expect(notWrittenCountAsks()).toHaveLength(1))
+    await act(async () => {})
+    noPanel()
+    expect(libraryLinksApi.catchUp).toHaveBeenCalledOnce()
+  })
+
+  it('holds no place on the page while the counts load', () => {
+    // Arrange
+    vi.mocked(libraryLinksApi.catchUp).mockReturnValue(new Promise(() => {}))
+
+    // Act
+    renderPage()
+
+    // Assert
+    expect(screen.getByRole('region', { name: 'Suggestions' })).toBeInTheDocument()
+    noPanel()
+  })
+
+  it('keeps the button off with the reason when only refused links are left', async () => {
+    // Arrange
+    serveNotWritten(2)
+    vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 0 }))
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 0')
+    await findLine('2 links were refused or failed: their reasons are under Not identified.')
 
     // Act
     await user.click(updateButton())
 
     // Assert
     expect(updateButton()).toBeDisabled()
-    expect(updateButton().parentElement).toHaveAttribute('title', 'Nothing to update: no link is waiting to be identified.')
+    expect(updateButton().parentElement).toHaveAttribute('title', 'Nothing is left to update: no link is waiting to be identified.')
+    expect(within(panel()).queryByText(/^Links not identified yet/)).not.toBeInTheDocument()
+    expect(panel()).not.toHaveTextContent('there is no undo')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(libraryLinksApi.startCatchUp).not.toHaveBeenCalled()
   })
@@ -177,7 +209,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     startsABatch()
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
 
     // Act
     await user.click(updateButton())
@@ -199,7 +231,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     await confirmUpdate(user)
 
     // Assert
-    expect(await within(panel()).findByText('Identifying in Jellyfin: 41 of 223 links…')).toBeInTheDocument()
+    expect(await findLine('Identifying in Jellyfin: 41 of 223 links…')).toBeInTheDocument()
     expect(libraryLinksApi.startCatchUp).toHaveBeenCalledOnce()
   })
 
@@ -207,7 +239,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 1 }))
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 1')
+    await findLine('Links not identified yet: 1')
 
     // Act
     await user.click(updateButton())
@@ -222,7 +254,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     startsABatch()
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
 
     // Act: both clicks land before the question has opened, which a real double click does too.
     const button = updateButton()
@@ -233,7 +265,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
 
     // Assert
     expect(confirmations).toHaveLength(1)
-    expect(await within(panel()).findByText('Identifying in Jellyfin: 41 of 223 links…')).toBeInTheDocument()
+    expect(await findLine('Identifying in Jellyfin: 41 of 223 links…')).toBeInTheDocument()
     expect(libraryLinksApi.startCatchUp).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -243,12 +275,12 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     startsABatch()
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
 
     // Act
     await user.click(updateButton())
     await confirmUpdate(user)
-    const progress = await within(panel()).findByText('Identifying in Jellyfin: 41 of 223 links…')
+    const progress = await findLine('Identifying in Jellyfin: 41 of 223 links…')
 
     // Assert
     expect(progress.closest('[role="status"]')).not.toBeNull()
@@ -262,7 +294,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     await nextPoll()
 
     // Assert
-    expect(await within(panel()).findByText('Identifying in Jellyfin: 120 of 223 links…')).toBeInTheDocument()
+    expect(await findLine('Identifying in Jellyfin: 120 of 223 links…')).toBeInTheDocument()
 
     // Act: the batch ends with two links refused and one left for another click.
     serveNotWritten(2)
@@ -270,8 +302,8 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     await nextPoll()
 
     // Assert
-    expect(await within(panel()).findByText('Links not identified yet: 1')).toBeInTheDocument()
-    expect(await within(panel()).findByText('2 links were refused or failed: their reasons are under Not identified.')).toBeInTheDocument()
+    expect(await findLine('Links not identified yet: 1')).toBeInTheDocument()
+    expect(await findLine('2 links were refused or failed: their reasons are under Not identified.')).toBeInTheDocument()
     // On the page's load, after the click, and when the batch ended.
     expect(notWrittenCountAsks()).toHaveLength(3)
     expect(updateButton()).toBeEnabled()
@@ -290,15 +322,16 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ progress: progressOf() }))
     const { client } = renderPage()
-    await within(panel()).findByText('Identifying in Jellyfin: 41 of 223 links…')
+    await findLine('Identifying in Jellyfin: 41 of 223 links…')
     const invalidated = vi.spyOn(client, 'invalidateQueries')
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 0, progress: null }))
 
     // Act
     await nextPoll()
-    await within(panel()).findByText('Links not identified yet: 0')
+    const done = await findLine('Nothing is left to update: no link is waiting to be identified.')
 
-    // Assert
+    // Assert: the panel the reader followed stays to say the batch ended, read out from its live region.
+    expect(done.closest('[role="status"]')).not.toBeNull()
     expect(invalidated).toHaveBeenCalledWith({ queryKey: qk.library.worksAll })
   })
 
@@ -309,10 +342,10 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     const probe = pluralFormProbe('libraryLinks', 'catchUp.progress', (name) => `${name}: {{done}}/{{total}}`)
 
     // Act
-    renderPage(owner, probe)
+    renderPage(probe)
 
     // Assert
-    expect(await within(panel()).findByText(`${form}: 3/${total}`)).toBeInTheDocument()
+    expect(await findLine(`${form}: 3/${total}`)).toBeInTheDocument()
   })
 
   it('finds a batch still under way after a reload, with the button off, and follows it', async () => {
@@ -323,7 +356,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     renderPage()
 
     // Act
-    await within(panel()).findByText('Identifying in Jellyfin: 41 of 223 links…')
+    await findLine('Identifying in Jellyfin: 41 of 223 links…')
 
     // Assert: the refused links wait for the end, when the Show them button comes back.
     expect(updateButton()).toBeDisabled()
@@ -334,13 +367,13 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Act
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 0, progress: progressOf({ done: 223 }) }))
     await nextPoll()
-    await within(panel()).findByText('Identifying in Jellyfin: 223 of 223 links…')
+    await findLine('Identifying in Jellyfin: 223 of 223 links…')
     vi.mocked(libraryLinksApi.catchUp).mockResolvedValue(catchUpOf({ toIdentify: 0, progress: null }))
     await nextPoll()
 
     // Assert
-    expect(await within(panel()).findByText('Links not identified yet: 0')).toBeInTheDocument()
-    expect(await within(panel()).findByText('2 links were refused or failed: their reasons are under Not identified.')).toBeInTheDocument()
+    expect(await findLine('2 links were refused or failed: their reasons are under Not identified.')).toBeInTheDocument()
+    expect(within(panel()).queryByText(/^Links not identified yet/)).not.toBeInTheDocument()
     expect(within(panel()).getByRole('button', { name: 'Show them' })).toBeInTheDocument()
     expect(libraryLinksApi.startCatchUp).not.toHaveBeenCalled()
   })
@@ -349,7 +382,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     serveNotWritten(4)
     const { user } = renderPage()
-    const line = await within(panel()).findByText('4 links were refused or failed: their reasons are under Not identified.')
+    const line = await findLine('4 links were refused or failed: their reasons are under Not identified.')
 
     // Act
     await user.click(within(panel()).getByRole('button', { name: 'Show them' }))
@@ -371,7 +404,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     renderPage()
 
     // Assert
-    expect(await within(panel()).findByText('1 link was refused or failed: its reason is under Not identified.')).toBeInTheDocument()
+    expect(await findLine('1 link was refused or failed: its reason is under Not identified.')).toBeInTheDocument()
   })
 
   it('says why Update Jellyfin was refused, under the counts, and keeps them', async () => {
@@ -379,7 +412,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     const sentence = 'A library sync is running; try again in a moment.'
     vi.mocked(libraryLinksApi.startCatchUp).mockRejectedValue(apiError(409, sentence))
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
 
     // Act
     await user.click(updateButton())
@@ -395,7 +428,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     vi.mocked(libraryLinksApi.startCatchUp).mockRejectedValue(new Error('Network Error'))
     const { user } = renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
 
     // Act
     await user.click(updateButton())
@@ -413,7 +446,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     renderPage()
 
     // Assert
-    const failure = await within(panel()).findByRole('alert')
+    const failure = await within(await findPanel()).findByRole('alert')
     expect(failure).toHaveTextContent('What Jellyfin is missing couldn\'t be loaded.')
     expect(failure).toHaveTextContent('The database is locked.')
     expect(within(failure).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
@@ -424,31 +457,16 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     // Arrange
     serveNotWritten(2)
     const { client } = renderPage()
-    await within(panel()).findByText('2 links were refused or failed: their reasons are under Not identified.')
+    await findLine('2 links were refused or failed: their reasons are under Not identified.')
     vi.mocked(libraryLinksApi.links).mockRejectedValue(apiError(500, 'The database is locked.'))
 
     // Act
     await act(() => client.invalidateQueries({ queryKey: qk.library.links.all }))
 
     // Assert
-    expect(await within(panel()).findByText(/Refresh failed, showing the last known counts\./)).toBeInTheDocument()
+    expect(await findLine(/Refresh failed, showing the last known counts\./)).toBeInTheDocument()
     expect(within(panel()).getByText('Links not identified yet: 223')).toBeInTheDocument()
     expect(within(panel()).getByText('2 links were refused or failed: their reasons are under Not identified.')).toBeInTheDocument()
-  })
-
-  it('shows a member the button off with the owner\'s reason, and asks for nothing', () => {
-    // Arrange
-    renderPage(member)
-
-    // Act
-    const button = updateButton()
-
-    // Assert
-    expect(button).toBeDisabled()
-    expect(button.parentElement).toHaveAttribute('title', 'Only the owner can update Jellyfin.')
-    expect(within(panel()).getByText('Only the owner can update Jellyfin.')).toBeInTheDocument()
-    expect(libraryLinksApi.catchUp).not.toHaveBeenCalled()
-    expect(libraryLinksApi.links).not.toHaveBeenCalled()
   })
 
   it('follows a link the dialog queued, and shows it refused in the counts without a reload', async () => {
@@ -456,7 +474,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     servePending(1)
     renderPage()
-    await within(panel()).findByText('Links not identified yet: 223')
+    await findLine('Links not identified yet: 223')
     expect(within(panel()).queryByText(/refused or failed/)).not.toBeInTheDocument()
 
     // Act: the one link settles, refused; the batch the catch-up reports never held it.
@@ -465,7 +483,7 @@ describe('LibraryTmdbPage Update Jellyfin', () => {
     await nextPoll()
 
     // Assert
-    expect(await within(panel()).findByText('1 link was refused or failed: its reason is under Not identified.')).toBeInTheDocument()
+    expect(await findLine('1 link was refused or failed: its reason is under Not identified.')).toBeInTheDocument()
     expect(vi.mocked(libraryLinksApi.catchUp).mock.calls.length).toBeGreaterThanOrEqual(2)
     // The Pending list is read twice only: the one that found the link and the one that found it gone.
     expect(pendingAsks()).toHaveLength(2)

@@ -219,6 +219,22 @@ describe('RecommendationsPage filters', () => {
     expect(localStorage.getItem('mam:recommendations:pageSize')).toBe('50')
   })
 
+  it('asks once, for the first page, when the page size changes on a later one', async () => {
+    // Arrange
+    const { user } = renderPage('/recommendations?tab=Movies&page=2')
+    await screen.findByText('26–30 of 30')
+
+    // Act
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Per page' }), '10')
+
+    // Assert
+    expect(await screen.findByText('1–10 of 30')).toBeInTheDocument()
+    expect(vi.mocked(recommendationsApi.list).mock.calls.map(([query]) => query)).toEqual([
+      { ...movies, page: 2 },
+      { ...movies, pageSize: 10 },
+    ])
+  })
+
   it('opens at the page size this device chose last', async () => {
     // Arrange
     localStorage.setItem('mam:recommendations:pageSize', '10')

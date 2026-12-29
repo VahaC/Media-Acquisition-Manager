@@ -107,8 +107,18 @@ const address = () => screen.getByTestId('address').textContent
 const resultsFor = (text: string) =>
   screen.getByText((_, element) => element?.textContent === `Results for “${text}”.`)
 
-/** The line beside "Results for “`text`”.": how to narrow the results, or that a search is being made. */
-const noteBeside = (text: string) => within(resultsFor(text).parentElement as HTMLElement).getByRole('status')
+/** The words beside "Results for “`text`”." while a search is being made; empty otherwise. */
+const statusBeside = (text: string) => within(resultsFor(text).parentElement as HTMLElement).getByRole('status')
+
+/** What narrows the search on screen, as the line beside its title says it. */
+const narrowedBy = () =>
+  within(screen.getByRole('list', { name: 'Narrowed by' })).getAllByRole('listitem').map((item) => item.textContent)
+
+const narrowButton = () => screen.getByRole('button', { name: 'Narrow' })
+
+/** Opens the form that narrows the search, once there is one. */
+const openForm = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Narrow' }))
 
 /** `/search?q=` with `line` encoded, as the header's field opens it. */
 const searchFor = (line: string) => `/search?${new URLSearchParams({ q: line })}`
@@ -170,10 +180,10 @@ describe('SearchPage', () => {
 
     // Assert
     expect(screen.getByText('Type a title in the search field at the top, then press Enter.')).toBeInTheDocument()
-    expect(screen.getByText('Add the year in brackets after the title to narrow it: “Interstellar (2014)”. A season goes in the Season field once the results are on screen. Press / on any page to jump to the field.'))
+    expect(screen.getByText('Add the year in brackets after the title to narrow it: “Interstellar (2014)”. A season goes under Narrow once the results are on screen. Press / on any page to jump to the field.'))
       .toBeInTheDocument()
     // Nothing to narrow yet.
-    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Narrow' })).not.toBeInTheDocument()
     expect(screen.queryByText(/^Results for/)).not.toBeInTheDocument()
     expect(searchApi.create).not.toHaveBeenCalled()
     expect(searchApi.get).not.toHaveBeenCalled()
@@ -248,15 +258,16 @@ describe('SearchPage', () => {
     expect(searchApi.create).toHaveBeenCalledExactlyOnceWith({ text: 'Guardians of the Galaxy Vol. 3', year: '2023', tmdbId: '447365' })
   })
 
-  it('shows the TMDb id of the address in its field while the search is made', () => {
+  it('names the year and the TMDb id of the address, and fills their fields, while the search is made', async () => {
     // Arrange
     vi.mocked(searchApi.create).mockReturnValue(new Promise<SearchResponse>(() => {}))
-    const path = '/search?q=Alien%20(1979)&tmdbId=348'
+    const { user } = renderPage({ path: '/search?q=Alien%20(1979)&tmdbId=348' })
 
     // Act
-    renderPage({ path })
+    await openForm(user)
 
     // Assert
+    expect(narrowedBy()).toEqual(['Year 1979', 'TMDb 348'])
     expect(screen.getByRole('textbox', { name: 'TMDb id (optional)' })).toHaveValue('348')
     expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveValue('1979')
   })
@@ -354,8 +365,7 @@ describe('SearchPage', () => {
     await vi.waitFor(() => expect(searchApi.create).toHaveBeenCalledOnce())
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await screen.findByRole('heading', { level: 3, name: tolokaRemux.title })
-    expect(noteBeside('Aliens')).toHaveTextContent('Add a year, a season or an id to narrow them.')
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+    expect(statusBeside('Aliens')).toBeEmptyDOMElement()
 
     // Act
     answer(searchOf({ id: lateId, text: 'Alien', year: null, imdbId: null }))
@@ -410,7 +420,7 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Forward' }))
 
     // Assert
-    expect(noteBeside('Alien')).toHaveTextContent(/^Searching…$/)
+    expect(statusBeside('Alien')).toHaveTextContent(/^Searching…$/)
     expect(searchApi.create).toHaveBeenCalledOnce()
     answer(searchOf({ id: lateId, text: 'Alien', year: null, imdbId: null }))
     await vi.waitFor(() => expect(address()).toBe(`/search?id=${lateId}`))
@@ -438,23 +448,23 @@ describe('SearchPage', () => {
     expect(resultsFor('Alien')).toBeInTheDocument()
   })
 
-  it('says what is being searched for, Searching… in place of how to narrow it, and disables Apply while the search is made', async () => {
+  it('says what is being searched for and Searching… beside it, and disables Apply while the search is made', async () => {
     // Arrange
     vi.mocked(searchApi.create).mockReturnValue(new Promise(() => {}))
+    const { user } = renderPage({ path: searchFor('Interstellar (2014)') })
 
     // Act
-    renderPage({ path: searchFor('Interstellar (2014)') })
+    await openForm(user)
 
     // Assert
-    expect(await screen.findByText('Searching…')).toBeInTheDocument()
-    expect(noteBeside('Interstellar')).toHaveTextContent(/^Searching…$/)
+    expect(statusBeside('Interstellar')).toHaveTextContent(/^Searching…$/)
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
     // The year the line ended with fills the field it went to.
     expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveValue('2014')
     expect(screen.getByRole('textbox', { name: 'IMDb id (optional)' })).toHaveValue('')
   })
 
-  it('names the search on screen in bold and says how to narrow it', async () => {
+  it('names the search on screen in bold and what narrows it beside it, with the form folded', async () => {
     // Arrange
     const path = `/search?id=${searchId}`
 
@@ -464,7 +474,9 @@ describe('SearchPage', () => {
     // Assert
     const line = await screen.findByText((_, element) => element?.textContent === 'Results for “Aliens”.')
     expect(within(line).getByText('Aliens').closest('strong')).toHaveTextContent('“Aliens”')
-    expect(noteBeside('Aliens')).toHaveTextContent(/^Add a year, a season or an id to narrow them\.$/)
+    expect(narrowedBy()).toEqual(['Year 1986', 'IMDb tt0090605'])
+    expect(narrowButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('textbox', { name: 'Year (optional)' })).not.toBeInTheDocument()
   })
 
   it('shows a title that looks like markup or a placeholder exactly as it was typed', async () => {
@@ -481,7 +493,7 @@ describe('SearchPage', () => {
     expect(searchApi.create).toHaveBeenCalledExactlyOnceWith({ text: typed })
   })
 
-  it('shows the server\'s sentence in a banner under the form when it refuses the search, and stays where it was', async () => {
+  it('shows the server\'s sentence in a banner under the search when it refuses the title, and stays where it was', async () => {
     // Arrange
     vi.mocked(searchApi.create).mockRejectedValue(apiError(400, 'The title is at most 200 characters.'))
 
@@ -491,10 +503,11 @@ describe('SearchPage', () => {
     // Assert
     const banner = await screen.findByRole('alert')
     expect(banner).toHaveTextContent('The title is at most 200 characters.')
-    expect(screen.getByRole('button', { name: 'Apply' }).compareDocumentPosition(banner)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(narrowButton().compareDocumentPosition(banner)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(searchApi.create).toHaveBeenCalledExactlyOnceWith({ text: 'Aliens' })
     expect(addressSearch()).toBe('?q=Aliens')
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+    // The title is the header's: the form holds nothing to put right.
+    expect(narrowButton()).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('clears the refusal\'s banner on Dismiss', async () => {
@@ -544,13 +557,14 @@ describe('SearchPage', () => {
 
   it('brings the search in the address back into an untouched form', async () => {
     // Arrange
-    const path = `/search?id=${searchId}`
+    const { user } = openStored()
+    await screen.findByRole('heading', { level: 3, name: tolokaRemux.title })
 
     // Act
-    renderPage({ path })
+    await openForm(user)
 
     // Assert
-    expect(await screen.findByDisplayValue('1986')).toBe(screen.getByRole('textbox', { name: 'Year (optional)' }))
+    expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveValue('1986')
     expect(screen.getByRole('textbox', { name: 'IMDb id (optional)' })).toHaveValue('tt0090605')
     expect(screen.getByRole('textbox', { name: 'TMDb id (optional)' })).toHaveValue('')
     expect(searchApi.get).toHaveBeenCalledExactlyOnceWith(searchId)
@@ -559,7 +573,8 @@ describe('SearchPage', () => {
   it('keeps what the person typed when the search on screen is read again', async () => {
     // Arrange
     const { client, user } = openStored()
-    const year = await screen.findByRole('textbox', { name: 'Year (optional)' })
+    await openForm(user)
+    const year = screen.getByRole('textbox', { name: 'Year (optional)' })
     await user.clear(year)
     await user.type(year, '1979')
     vi.mocked(searchApi.get).mockResolvedValue(searchOf({ year: 1990 }))
@@ -578,6 +593,7 @@ describe('SearchPage', () => {
     vi.mocked(searchApi.create).mockReturnValue(new Promise((resolve) => { answer = resolve }))
     const { user } = renderPage({ path: searchFor('Aliens') })
     await screen.findByText('Searching…')
+    await openForm(user)
     await user.type(screen.getByRole('textbox', { name: 'Year (optional)' }), '1979')
 
     // Act
@@ -595,7 +611,8 @@ describe('SearchPage', () => {
     const nextId = '5ea4c000-0000-4000-8000-000000000002'
     vi.mocked(searchApi.create).mockResolvedValue(searchOf({ id: nextId, text: 'Alien', year: 1979, imdbId: null }))
     const { user } = renderInHistory([`/search?id=${searchId}`], { links: [searchFor('Alien')] })
-    const year = await screen.findByRole('textbox', { name: 'Year (optional)' })
+    await openForm(user)
+    const year = screen.getByRole('textbox', { name: 'Year (optional)' })
     await user.clear(year)
     await user.type(year, '2000')
 
@@ -614,7 +631,8 @@ describe('SearchPage', () => {
     const nextId = '5ea4c000-0000-4000-8000-000000000002'
     vi.mocked(searchApi.create).mockResolvedValue(searchOf({ id: nextId, year: 1987 }))
     const { user } = renderInHistory([`/search?id=${searchId}`])
-    const year = await screen.findByRole('textbox', { name: 'Year (optional)' })
+    await openForm(user)
+    const year = screen.getByRole('textbox', { name: 'Year (optional)' })
     await user.clear(year)
     await user.type(year, ' 1987 ')
     await user.type(screen.getByRole('textbox', { name: 'TMDb id (optional)' }), '679')
@@ -629,6 +647,74 @@ describe('SearchPage', () => {
     expect(address()).toBe(`/search?id=${searchId}`)
   })
 
+  it('opens the form with the focus in its first field, and folds it again from the same button', async () => {
+    // Arrange
+    const { user } = openStored()
+
+    // Act
+    await openForm(user)
+
+    // Assert
+    expect(narrowButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveFocus()
+    expect(narrowButton().getAttribute('aria-controls')).toBe(screen.getByRole('button', { name: 'Apply' }).closest('form')!.id)
+    await user.click(narrowButton())
+    expect(narrowButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(narrowButton()).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+  })
+
+  it('applies on Enter, then folds the form over the new results and says what narrows them, with the focus on Narrow', async () => {
+    // Arrange
+    const nextId = '5ea4c000-0000-4000-8000-000000000002'
+    vi.mocked(searchApi.create).mockResolvedValue(searchOf({ id: nextId, season: 2 }))
+    const { user } = openStored()
+    await openForm(user)
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Season (optional)' }), '2{Enter}')
+
+    // Assert
+    await vi.waitFor(() => expect(addressSearch()).toBe(`?id=${nextId}`))
+    expect(searchApi.create).toHaveBeenCalledExactlyOnceWith({ text: 'Aliens', year: '1986', season: '2', imdbId: 'tt0090605' })
+    await vi.waitFor(() => expect(screen.queryByRole('textbox', { name: 'Season (optional)' })).not.toBeInTheDocument())
+    expect(narrowButton()).toHaveFocus()
+    expect(narrowedBy()).toEqual(['Year 1986', 'Season 2', 'IMDb tt0090605'])
+  })
+
+  it('keeps the form open, with what was typed, when the server refuses a field of it', async () => {
+    // Arrange
+    vi.mocked(searchApi.create).mockRejectedValue(apiError(400, '“198x” isn\'t a year.'))
+    const { user } = openStored()
+    await openForm(user)
+    const year = screen.getByRole('textbox', { name: 'Year (optional)' })
+    await user.clear(year)
+    await user.type(year, '198x')
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('“198x” isn\'t a year.')
+    expect(screen.getByRole('textbox', { name: 'Year (optional)' })).toHaveValue('198x')
+    // The line still says what narrows the results on screen.
+    expect(narrowedBy()).toEqual(['Year 1986', 'IMDb tt0090605'])
+  })
+
+  it('opens the form by itself when the server refuses an id of the address, without taking the focus', async () => {
+    // Arrange
+    vi.mocked(searchApi.create).mockRejectedValue(apiError(400, '“0” isn\'t a TMDb id.'))
+
+    // Act
+    renderPage({ path: '/search?q=Aliens&tmdbId=0' })
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('“0” isn\'t a TMDb id.')
+    expect(narrowButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('textbox', { name: 'TMDb id (optional)' })).toHaveValue('0')
+    expect(document.body).toHaveFocus()
+  })
+
   it('narrows a ?q= search the server refused in place of its entry, so Back skips it', async () => {
     // Arrange
     vi.mocked(searchApi.create)
@@ -636,6 +722,7 @@ describe('SearchPage', () => {
       .mockResolvedValueOnce(aliensSearch)
     const { user } = renderInHistory(['/library', searchFor('Aliens (19x6)')])
     await screen.findByRole('alert')
+    await openForm(user)
     const year = screen.getByRole('textbox', { name: 'Year (optional)' })
     await user.type(year, '1986')
 
@@ -652,7 +739,7 @@ describe('SearchPage', () => {
     expect(address()).toBe('/library')
   })
 
-  it('lists the library matches as cards, strongest first, with why each matched and every conflict', async () => {
+  it('lists the library matches as closed cards, strongest first, with why each matched and every conflict', async () => {
     // Arrange
     vi.mocked(searchApi.get).mockResolvedValue(searchOf({
       library: [{ ...aliensMatch, conflictingSchemes: ['Tmdb'] }, continentalMatch],
@@ -668,9 +755,24 @@ describe('SearchPage', () => {
     expect(why(cards[0])).toEqual(['Matched by IMDb id', '“Aliens”, 1986', 'Conflicting TMDb ids'])
     expect(within(cards[0]).getByText('Matched by IMDb id')).toHaveAttribute('title', 'IMDb tt0090605, reported by Home Jellyfin')
     expect(why(cards[1])).toEqual(['Possible match — check it', '“The Continental”, 2023'])
-    // The Library page's card as it is: its identifiers and its versions, each summed up in its row.
-    expect(within(cards[0]).getByRole('list', { name: 'Identifiers' })).toBeInTheDocument()
-    expect(within(cards[0]).getByRole('button', { name: /^Theatrical Cut/ })).toHaveTextContent('1080p')
+    expect(within(cards[0]).getByRole('button', { name: 'Чужі' })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(cards[0]).queryByRole('list', { name: 'Identifiers' })).not.toBeInTheDocument()
+  })
+
+  it('opens a library match in place, on its identifiers and its versions, as the Library page does', async () => {
+    // Arrange
+    vi.mocked(searchApi.get).mockResolvedValue(searchOf({ library: [aliensMatch] }))
+    const { user } = openStored()
+    const section = await screen.findByRole('region', { name: 'In your library' })
+    const card = within(section).getByRole('article')
+
+    // Act
+    await user.click(within(card).getByRole('button', { name: 'Чужі' }))
+
+    // Assert
+    expect(within(card).getByRole('list', { name: 'Identifiers' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /^Theatrical Cut/ })).toHaveTextContent('1080p')
+    expect(why(card)).toEqual(['Matched by IMDb id', '“Aliens”, 1986'])
   })
 
   it('says when nothing in the library matches the search', async () => {
@@ -999,7 +1101,8 @@ describe('SearchPage', () => {
     // Arrange
     vi.mocked(searchApi.get).mockResolvedValue(searchOf({ text: 'Yellowstone', year: 2018, imdbId: null, tmdbTvId: '73586' }))
     const { user } = openStored()
-    const field = await screen.findByRole('textbox', { name: 'TMDb id (optional)' })
+    await openForm(user)
+    const field = screen.getByRole('textbox', { name: 'TMDb id (optional)' })
     if (typed) await user.type(field, typed)
 
     // Act
@@ -1043,7 +1146,7 @@ describe('SearchPage', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(searchApi.releases).not.toHaveBeenCalled()
     // No title to narrow: searching again starts in the header.
-    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Narrow' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1061,7 +1164,7 @@ describe('SearchPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This search is no longer available. Search again.')
     expect(searchApi.get).not.toHaveBeenCalled()
     expect(searchApi.releases).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Narrow' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1220,6 +1323,46 @@ describe('SearchPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it.each(['Details', 'Download'])('gives the focus back to the row\'s %s once the dialog it opened closes', async (name) => {
+    // Arrange
+    vi.mocked(downloadsApi.options).mockResolvedValue(optionsOf(localClient))
+    vi.mocked(downloadsApi.overwriteCheck).mockResolvedValue(overwriteOf(null))
+    const { user } = openStored()
+    const row = await screen.findByRole('article', { name: tolokaRemux.title })
+    await user.click(within(row).getByRole('button', { name }))
+    await screen.findByRole('dialog')
+
+    // Act
+    await user.keyboard('{Escape}')
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(within(row).getByRole('button', { name })).toHaveFocus())
+  })
+
+  it('goes from a release\'s Details to its Download dialog, and back to the row\'s button once that closes', async () => {
+    // Arrange
+    vi.mocked(downloadsApi.options).mockResolvedValue(optionsOf(localClient))
+    vi.mocked(downloadsApi.overwriteCheck).mockResolvedValue(overwriteOf(null))
+    const { user } = openStored()
+    const row = await screen.findByRole('article', { name: otherUhd.title })
+    await user.click(within(row).getByRole('button', { name: 'Details' }))
+    const details = await screen.findByRole('dialog', { name: otherUhd.title })
+
+    // Act
+    await user.click(within(details).getByRole('button', { name: 'Download' }))
+
+    // Assert
+    const download = await screen.findByRole('dialog', { name: `Download ${otherUhd.title}` })
+    expect(details).not.toBeInTheDocument()
+    expect(downloadsApi.options).toHaveBeenCalledExactlyOnceWith(otherUhd.id)
+    await within(download).findByRole('combobox', { name: 'Download client' })
+    expect(download).toContainElement(document.activeElement as HTMLElement)
+    await user.click(within(download).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(within(row).getByRole('button', { name: 'Details' })).toHaveFocus())
+  })
+
   it('starts a new search with filters of its own', async () => {
     // Arrange
     const nextId = '5ea4c000-0000-4000-8000-000000000002'
@@ -1228,6 +1371,7 @@ describe('SearchPage', () => {
     await screen.findByRole('heading', { level: 3, name: tolokaRemux.title })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'Toloka')
     await vi.waitFor(() => expect(lastQuery()).toEqual({ ...firstQuery, source: toloka.id }))
+    await openForm(user)
     await user.clear(screen.getByRole('textbox', { name: 'Year (optional)' }))
     await user.clear(screen.getByRole('textbox', { name: 'IMDb id (optional)' }))
 

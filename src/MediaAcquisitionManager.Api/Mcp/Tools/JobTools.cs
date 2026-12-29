@@ -48,8 +48,9 @@ public sealed class JobTools(
         + "whatever the filters. Only your own jobs are listed.")]
     public async Task<CallToolResult> ListJobsAsync(
         ClaimsPrincipal user,
-        [Description("NeedsYou: stopped and waiting for someone, such as a download that needs linking; InProgress: MAM "
-            + "is still working on it; Finished: nothing more happens to it.")]
+        [Description("NeedsYou: stopped and waiting for someone, such as a download that needs linking, or one that failed "
+            + "until the user moves it to Finished in the web app; InProgress: MAM is still working on it; Finished: nothing "
+            + "more happens to it.")]
         DownloadJobView? view = null,
         [Description("Keep only the jobs in this status.")]
         DownloadJobStatus? status = null,

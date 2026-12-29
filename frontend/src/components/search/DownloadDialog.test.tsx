@@ -122,6 +122,43 @@ describe('DownloadDialog', () => {
     expect(summary(dialog)).toContainEqual(['Release', 'Сім\'я (2016) HDTV 1080p'])
   })
 
+  it('warns that a release with no seeders may never finish, read out with Send, which still sends it', async () => {
+    // Arrange
+    const { dialog, user } = renderDialog({ release: releaseOf({ seeders: 0 }) })
+    await optionsLoaded(dialog)
+    const warning = within(dialog).getByText('The source lists no seeders, so this download may never finish.')
+
+    // Act
+    await user.click(sendButton(dialog))
+
+    // Assert
+    expect(warning.closest('.library-source-warning')).not.toBeNull()
+    expect(downloadsApi.send).toHaveBeenCalledOnce()
+  })
+
+  it('has Send read the warning of a release with no seeders', async () => {
+    // Arrange
+    const { dialog } = renderDialog({ release: releaseOf({ seeders: 0 }) })
+
+    // Act
+    await optionsLoaded(dialog)
+
+    // Assert
+    expect(sendButton(dialog)).toHaveAccessibleDescription('The source lists no seeders, so this download may never finish.')
+  })
+
+  it.each([12, null])('says nothing of seeders when the source lists %s', async (seeders) => {
+    // Arrange
+    const { dialog } = renderDialog({ release: releaseOf({ seeders }) })
+
+    // Act
+    await optionsLoaded(dialog)
+
+    // Assert
+    expect(within(dialog).queryByText(/no seeders/)).not.toBeInTheDocument()
+    expect(sendButton(dialog)).not.toHaveAccessibleDescription()
+  })
+
   it('says it is loading while the download clients are on their way, with Send disabled', async () => {
     // Arrange
     let answer: (options: DownloadOptions) => void = () => {}

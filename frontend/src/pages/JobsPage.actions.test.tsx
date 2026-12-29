@@ -207,7 +207,7 @@ describe('JobsPage row actions', () => {
       expect(rowOf(job.releaseTitle)).not.toContainElement(banner)
     })
 
-    it('says Retrying… with a spinner while its retry is on its way, and names the button in its title for a phone', async () => {
+    it('says Retrying… with a spinner while its retry is on its way, and says in its title what it does', async () => {
       // Arrange
       vi.mocked(replacementsApi.retry).mockReturnValue(new Promise(() => {}))
       const job = stopped()
@@ -359,7 +359,7 @@ describe('JobsPage row actions', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(sentence)
     })
 
-    it('says Keeping both… with a spinner while it is on its way, names the button in its title for a phone, and holds Cancel job', async () => {
+    it('says Keeping both… with a spinner while it is on its way, says in its title what it does, and holds Cancel job', async () => {
       // Arrange
       vi.mocked(replacementsApi.cancel).mockReturnValue(new Promise(() => {}))
       const job = waitingJob()
@@ -563,7 +563,7 @@ describe('JobsPage row actions', () => {
       expect(within(rowOf(job.releaseTitle)).queryByRole('button', { name: 'Delete old copy permanently' }) !== null).toBe(offered)
     })
 
-    it('shows Delete for good in red outline, named in its title for a phone', async () => {
+    it('shows Delete for good in red outline, with what it does in its title', async () => {
       // Arrange
       const job = quarantined()
       listing(job)

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LibraryWorkCard } from '@/components/library/LibraryWorkCard'
 import type { FileInspectionStatus, LibraryFile, LibraryFileInspection, LibraryWork, MediaFacts } from '@/lib/types'
@@ -17,10 +17,16 @@ function inspectedAs(media: MediaFacts): LibraryWork {
   return continentalWith({ inspection: { ...aliensInspection, media } })
 }
 
-/** `work` with the row of its version labelled `label` opened, as a click opens it. */
+/** The card of `work`, opened by its button: the versions and the ids are inside. */
+function renderOpen(work: LibraryWork) {
+  render(<LibraryWorkCard work={work} />)
+  fireEvent.click(screen.getByRole('button', { name: work.title ?? 'Unknown title' }))
+}
+
+/** `work` opened, and in it the row of its version labelled `label`, as clicks open them. */
 async function renderOpened(work: LibraryWork, label: string) {
   const user = userEvent.setup()
-  render(<LibraryWorkCard work={work} />)
+  renderOpen(work)
   await user.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }))
 }
 
@@ -91,7 +97,7 @@ describe('LibraryWorkCard file inspection', () => {
     })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const summary = screen.getByText('Duration unknown').closest('p')!
@@ -114,7 +120,7 @@ describe('LibraryWorkCard file inspection', () => {
     })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const summary = screen.getByText('26:19').closest('p')!
@@ -136,7 +142,7 @@ describe('LibraryWorkCard file inspection', () => {
     })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const summary = screen.getByText('3840×2160').closest('p')!
@@ -148,7 +154,7 @@ describe('LibraryWorkCard file inspection', () => {
     const work = inspectedAs({ durationMilliseconds: 1_000, bitRate: 1_000, tracks: [] })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert — the row says it as well, in place of chips.
     const summary = screen.getByText('0:01').closest('p')!
@@ -172,7 +178,7 @@ describe('LibraryWorkCard file inspection', () => {
     const work = continentalWith({ inspection })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     const line = screen.getByText(sentence).closest('p')!
@@ -187,7 +193,7 @@ describe('LibraryWorkCard file inspection', () => {
     const work = continentalWith({ inspection: { status: 'MediaUnreadable', problem, inspectedUtc: '2026-09-30T08:05:00Z', media: null } })
 
     // Act
-    render(<LibraryWorkCard work={work} />)
+    renderOpen(work)
 
     // Assert
     expect(screen.getByText(problem)).toBeInTheDocument()

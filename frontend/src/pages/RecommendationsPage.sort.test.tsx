@@ -141,7 +141,7 @@ describe('RecommendationsPage sort', () => {
 
   it('keeps the order on another tab', async () => {
     // Arrange
-    const { user } = renderPage('/recommendations?sort=Rating')
+    const { user } = renderPage('/recommendations?tab=Movies&sort=Rating')
     await screen.findByRole('heading', { level: 2, name: guardians.title })
 
     // Act

@@ -183,7 +183,7 @@
   },
   "page": {
     "title": "TMDb links",
-    "lead": "Link the works without a TMDb id to their TMDb film or show: one at a time, or every confident suggestion at once. Each link makes Jellyfin identify the item as that film or show, replacing its title, overview and images with TMDb's; there is no undo, and your files and folders are never touched.",
+    "lead": "Link the works without a TMDb id to their film or show on TMDb. Jellyfin then replaces the item's title, overview and images with TMDb's; there is no undo.",
     "back": "Library"
   },
   "tabs": {
@@ -196,7 +196,7 @@
   },
   "run": {
     "title": "Suggestions",
-    "description": "After every library sync, TMDb is searched for the works without an id. The tabs below show what it found.",
+    "description": "TMDb is searched again after every library sync.",
     "loadFailed": "How the suggestions were prepared couldn't be loaded.",
     "refreshFailed": "Refresh failed, showing the last known status.",
     "never": "The suggestions haven't been prepared yet.",
@@ -215,7 +215,7 @@
   },
   "catchUp": {
     "title": "Update Jellyfin",
-    "description": "Links set before the app made Jellyfin identify items only put TMDb's ids on them: Jellyfin still shows the titles, overviews and images it took from the file names. Update Jellyfin makes Jellyfin identify each such item as its link, in the background: it replaces the item's title, overview and images with TMDb's — a series' in minutes — and there is no undo. Your files and folders are not touched. A link Jellyfin or the app refuses stays as it is, with its reason, under Not identified.",
+    "description": "Jellyfin still shows their old titles, overviews and images. Updating replaces them with TMDb's; there is no undo.",
     "loadFailed": "What Jellyfin is missing couldn't be loaded.",
     "refreshFailed": "Refresh failed, showing the last known counts.",
     "toIdentify": "Links not identified yet: {{value}}",
@@ -230,9 +230,8 @@
     "confirmTitle": "Update Jellyfin?",
     "confirmMessage_one": "Jellyfin will be asked to identify {{value}} item as its TMDb link: it replaces the item's title, overview and images with TMDb's, in the background, and there is no undo. Your files and folders are not touched.",
     "confirmMessage_other": "Jellyfin will be asked to identify {{value}} items as their TMDb links: it replaces each item's title, overview and images with TMDb's, in the background (a series takes minutes), and there is no undo. Your files and folders are not touched.",
-    "nothingToDo": "Nothing to update: no link is waiting to be identified.",
+    "nothingToDo": "Nothing is left to update: no link is waiting to be identified.",
     "underWay": "Jellyfin is identifying links.",
-    "notOwner": "Only the owner can update Jellyfin.",
     "startFailed": "Jellyfin couldn't be updated."
   },
   "review": {

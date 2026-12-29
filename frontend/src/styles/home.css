@@ -1,13 +1,12 @@
-/* HomePage: the introduction and the service status card. */
+/* HomePage: its column of blocks — the setup steps, the jobs, the library and the service status.
+   Tokens only, so dark mode needs nothing of its own. Imported by each component that uses it. */
 
+/* `minmax(0, 1fr)`: a grid column is otherwise at least as wide as its widest unbreakable content, and a
+   scene name without spaces would push the page past a phone's screen. */
 .home-page {
   display: grid;
-  gap: 1.5rem;
-}
-
-.home-intro {
-  display: grid;
-  gap: 0.375rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
 }
 
 .home-title {
@@ -16,38 +15,178 @@
   line-height: 1.25;
 }
 
-.home-lead {
-  max-width: 42rem;
-  font-size: 0.875rem;
-  color: var(--muted-foreground);
-}
-
 .home-muted {
   color: var(--muted-foreground);
 }
 
-/* MAM-16 — the status card's content: a failed refresh's banner sits above the kept status, apart
-   from it. */
-.home-status-body {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.home-status {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.home-status-line {
+/* A block with one thing to say (no job waits, loading, the setup isn't finished) is a line, not a card. */
+.home-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
-  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+}
+
+/* The icon sits on the first line of a sentence that wraps. */
+.home-line > svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+/* ── cards ── */
+
+/* Tighter than .ui-card-header over .ui-card-content, so the first blocks fit a phone's screen. Two
+   classes win over `.ui-card` whichever sheet loads first. */
+.ui-card.home-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+/* The title with its link or progress at the other end, which goes under it on a phone. */
+.home-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+}
+
+.home-steps,
+.home-jobs,
+.home-libraries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-step,
+.home-job,
+.home-library {
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.home-step:last-child,
+.home-job:last-child,
+.home-library:last-child {
+  padding-bottom: 0;
+}
+
+/* Cut at two lines; the hover, and the page the row leads to, have the rest. */
+.home-job-title,
+.home-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ── the setup steps ── */
+
+.home-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.625rem;
+}
+
+.home-step > svg {
+  margin-top: 0.125rem;
+  color: var(--muted-foreground);
+}
+
+.home-step[data-state='done'] > svg {
+  color: var(--status-up);
+}
+
+.home-step-text {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.home-step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
   font-weight: 600;
 }
 
-/* Only the icon takes the status colour; the label stays in --foreground. The status greens and
-   ambers reach about 3.3:1 on the light card, short of the 4.5:1 WCAG AA wants for 15px text. */
+/* What is done steps back, so the steps still to do stand out. */
+.home-step[data-state='done'] .home-step-title {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+/* ── the jobs ── */
+
+/* No wider than its words, so a click beside a short name opens nothing. */
+.home-job-title {
+  justify-self: start;
+}
+
+/* The name beside where it stands, both columns lined up from row to row. */
+.home-job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 40%);
+  align-items: start;
+  gap: 0.375rem 1.5rem;
+}
+
+/* The Jobs page cuts a reason at two lines, as its row opens to the whole of it. There is nothing to open
+   here, and the end of the sentence is what to do ("Ask the owner to…"). */
+.home-job .jobs-clamp > span {
+  display: inline;
+  overflow: visible;
+}
+
+/* ── the libraries ── */
+
+.home-library {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.home-library-name {
+  font-weight: 600;
+}
+
+/* Under the words of the status line, past its icon. */
+.home-library-facts {
+  padding-left: 1.25rem;
+}
+
+/* ── the service status ── */
+
+.home-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+}
+
+.home-status-title {
+  font-weight: 600;
+}
+
+/* All is well: a footnote. Its heading is no louder than its words. */
+.home-status[data-status='Healthy'] {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.home-status[data-status='Healthy'] .home-status-title {
+  font-weight: 400;
+}
+
+.home-status.home-card .home-status-line {
+  font-size: 0.9375rem;
+}
+
+/* Only the icon takes the status colour; the label stays in the text's own. The status greens and
+   ambers reach about 3.3:1 on the light card, short of the 4.5:1 WCAG AA wants for text. */
 .home-status[data-status='Healthy'] .home-status-line svg {
   color: var(--status-up);
 }
@@ -65,4 +204,33 @@
   gap: 0.25rem;
   padding-left: 1.5rem;
   list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  /* The button under the step's words, which need the whole width. */
+  .home-step {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .home-step > .home-step-action {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  /* A finished step stays one line: its "Done" beside its name. */
+  .home-step[data-state='done'] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .home-step[data-state='done'] > .home-step-action {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 48rem) {
+  /* Where a job stands goes under its name. */
+  .home-job {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

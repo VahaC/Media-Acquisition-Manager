@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { startTransition, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, CircleAlert, CircleCheck, Link2, Loader2, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +24,7 @@ import type {
   LibraryWork,
   LinkCandidate,
 } from '@/lib/types'
+import { useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -57,7 +58,7 @@ interface Accepted {
  * After the click the rows stay as they were clicked — a local snapshot, not the list, which would
  * drop the linked works under the pointer (R24) — and each shows how its identification went, asked
  * for every 2 s until none waits or is being identified. "Back to the confident suggestions" leaves
- * them for the list as it now is.
+ * them for the list as it now is, on the page and the library in the address.
  */
 export function TmdbConfidentList() {
   const queryClient = useQueryClient()
@@ -77,11 +78,16 @@ export function TmdbConfidentList() {
 
 // ── the list ──
 
+/** A library's id; anything else in the address reads as every library, as the server would refuse it. */
+const LIBRARY_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
 /** The counts, the library filter with "Link N works", the rows with their boxes, and the pager. */
 function ConfidentPage({ onAccepted }: { onAccepted: (accepted: Accepted) => void }) {
   const { t } = useTranslation(['libraryLinks', 'common'])
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  const [view, setView] = useState({ locationId: '', page: 1 })
+  // Beside the tab the page put in the address, so F5 and Back bring this page of the list back.
+  const { values, page, setValues, setPage } = useListAddress({ library: '' })
+  const library = LIBRARY_ID.test(values.library) ? values.library : ''
   // The rows not ticked, by work: every row — of another page too — starts ticked.
   const [unticked, setUnticked] = useState<string[]>([])
   const [acceptError, setAcceptError] = useState<string | null>(null)
@@ -89,27 +95,40 @@ function ConfidentPage({ onAccepted }: { onAccepted: (accepted: Accepted) => voi
   // A double click links once.
   const inFlight = useRef(false)
 
-  const list = useConfidentSuggestions({ locationId: view.locationId || undefined, page: view.page, pageSize })
+  const list = useConfidentSuggestions({ locationId: library || undefined, page, pageSize })
   const { data, error, isLoading, isPlaceholderData } = list
   const load = useLoadRetry(list)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
   // A link elsewhere can leave fewer works than the page on screen needs: move to the last page there
   // is. Only on this page's own answer, not the one kept on screen while it loads.
-  if (data && !isPlaceholderData && view.page > pages) setView({ ...view, page: pages })
+  useLastPage(page, data && !isPlaceholderData ? pages : null, setPage)
+  // A page past the last one has no rows, though the list has: its last page is on its way.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0
   // The rows the click links: the ticked ones of the page on screen, and only of its own answer.
   const ticked = data && !isPlaceholderData ? data.items.filter((row) => !unticked.includes(row.work.id)) : []
   const linkReason = ticked.length === 0 ? t('confident.noneTicked') : undefined
 
-  const showView = (next: { locationId: string; page: number }) => {
-    setView(next)
-    setUnticked([])
-    setAcceptError(null)
-  }
+  /**
+   * Moves the list, by `move`, to other rows: each starts ticked, and a refusal was about the rows before.
+   * In one transition, as the router changes the address in one: apart, the rows still on screen were
+   * ticked again, or asked for in a new page length, before the others came.
+   */
+  const showOther = (move: () => void) =>
+    startTransition(() => {
+      setUnticked([])
+      setAcceptError(null)
+      move()
+    })
 
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    showView({ ...view, page: 1 })
-  }
+  const showLibrary = (locationId: string) => showOther(() => setValues({ library: locationId }))
+
+  const showPage = (next: number) => showOther(() => setPage(next))
+
+  const changePageSize = (next: number) =>
+    showOther(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   const toggle = (workId: string, on: boolean) =>
     setUnticked((ids) => (on ? ids.filter((id) => id !== workId) : [...ids, workId]))
@@ -144,14 +163,14 @@ function ConfidentPage({ onAccepted }: { onAccepted: (accepted: Accepted) => voi
       {/* Once, where the click is: the same statement the dialog makes above its Save. */}
       {data && data.totalCount > 0 && <p className="ui-hint">{t('confident.identifyNote')}</p>}
 
-      {data && (libraries.length > 1 || view.locationId !== '' || data.totalCount > 0) && (
+      {data && (libraries.length > 1 || library !== '' || data.totalCount > 0) && (
         <div className="tmdb-confident-toolbar">
-          {(libraries.length > 1 || view.locationId !== '') && (
+          {(libraries.length > 1 || library !== '') && (
             <select
               className="ui-input settings-filter"
-              value={view.locationId}
+              value={library}
               aria-label={t('confident.libraryFilter')}
-              onChange={(event) => showView({ locationId: event.target.value, page: 1 })}
+              onChange={(event) => showLibrary(event.target.value)}
             >
               <option value="">{t('confident.allLibraries')}</option>
               {libraries.map((location) => (
@@ -188,12 +207,12 @@ function ConfidentPage({ onAccepted }: { onAccepted: (accepted: Accepted) => voi
         >
           {getApiErrorMessage(load.error)}
         </ErrorState>
-      ) : isLoading ? (
+      ) : isLoading || pastEnd ? (
         <p className="settings-muted">{t('common:loading')}</p>
-      ) : data && data.totalCount === 0 && view.locationId !== '' ? (
+      ) : data && data.totalCount === 0 && library !== '' ? (
         <div className="settings-empty">
           <p>{t('confident.noMatch')}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => showView({ locationId: '', page: 1 })}>
+          <Button type="button" variant="outline" size="sm" onClick={() => showLibrary('')}>
             {t('confident.clearFilter')}
           </Button>
         </div>
@@ -224,12 +243,12 @@ function ConfidentPage({ onAccepted }: { onAccepted: (accepted: Accepted) => voi
           </ul>
 
           <ListPager
-            page={view.page}
+            page={page}
             pages={pages}
             pageSize={pageSize}
             pageSizes={PAGE_SIZES}
             totalCount={data.totalCount}
-            onPage={(page) => showView({ ...view, page })}
+            onPage={showPage}
             onPageSize={changePageSize}
           />
         </>

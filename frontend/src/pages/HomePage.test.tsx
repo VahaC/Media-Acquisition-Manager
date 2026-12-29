@@ -1,13 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
+import { destinationsApi } from '@/lib/destinations-api'
+import { downloadsApi } from '@/lib/downloads-api'
 import { healthApi } from '@/lib/health-api'
+import { integrationsApi } from '@/lib/integrations-api'
+import { libraryApi } from '@/lib/library-api'
 import type { HealthReport } from '@/lib/types'
 import { HomePage } from '@/pages/HomePage'
+import { member, owner, resetAuthStore, signInAs } from '@/test/auth-session'
+import { destinationsPage } from '@/test/destinations'
+import { jobsPage } from '@/test/downloads'
+import { sourceOf, sourcesOf } from '@/test/library'
 
+vi.mock('@/lib/destinations-api')
+vi.mock('@/lib/downloads-api')
 vi.mock('@/lib/health-api')
+vi.mock('@/lib/integrations-api')
+vi.mock('@/lib/library-api')
 
 const healthy: HealthReport = {
   status: 'Healthy',
@@ -43,18 +55,98 @@ function renderPage() {
   return { client }
 }
 
+const neverSynced = sourcesOf(sourceOf({ latestRun: null, lastSucceededRun: null }))
+
+/** Whether `first` comes before `second` on the page. */
+const isBefore = (first: HTMLElement, second: HTMLElement) =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
 describe('HomePage', () => {
   beforeEach(() => {
-    vi.mocked(healthApi.ready).mockReset()
+    vi.resetAllMocks()
+    signInAs(member)
+    vi.mocked(healthApi.ready).mockResolvedValue(healthy)
+    vi.mocked(downloadsApi.list).mockImplementation(async (query) => jobsPage(query, []))
+    vi.mocked(libraryApi.sources).mockResolvedValue(sourcesOf(sourceOf({})))
+    vi.mocked(integrationsApi.list).mockImplementation(async (query) =>
+      ({ items: [], totalCount: 0, page: query.page, pageSize: query.pageSize }))
+    vi.mocked(destinationsApi.list).mockImplementation(async (query) => destinationsPage(query, []))
   })
 
   afterEach(() => {
     vi.useRealTimers()
+    resetAuthStore()
   })
 
-  it('says it is loading until the first report arrives', () => {
+  it('leads the owner through the setup first, while a step is missing', async () => {
     // Arrange
-    vi.mocked(healthApi.ready).mockReturnValue(new Promise<HealthReport>(() => {}))
+    signInAs(owner)
+
+    // Act
+    renderPage()
+
+    // Assert
+    const steps = await screen.findByRole('region', { name: 'Finish setting up' })
+    expect(isBefore(steps, await screen.findByText('No job needs you, and none is in progress.'))).toBe(true)
+    expect(screen.queryByText(/the owner still has to finish/)).not.toBeInTheDocument()
+  })
+
+  it('tells a member that the setup isn\'t finished, and asks the settings nothing', async () => {
+    // Arrange
+    vi.mocked(libraryApi.sources).mockResolvedValue(neverSynced)
+
+    // Act
+    const { client } = renderPage()
+
+    // Assert
+    expect(await screen.findByText('This app isn\'t ready yet: the owner still has to finish setting it up.')).toBeInTheDocument()
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(screen.queryByRole('region', { name: 'Finish setting up' })).not.toBeInTheDocument()
+    expect(integrationsApi.list).not.toHaveBeenCalled()
+    expect(destinationsApi.list).not.toHaveBeenCalled()
+  })
+
+  it('shows a member no word of the setup once a library has been synced', async () => {
+    // Act
+    renderPage()
+
+    // Assert
+    expect(await screen.findByRole('region', { name: 'Library' })).toBeInTheDocument()
+    expect(screen.queryByText(/the owner still has to finish/)).not.toBeInTheDocument()
+  })
+
+  it('puts the service status last while all is well, and first when it isn\'t', async () => {
+    // Arrange
+    const { client } = renderPage()
+    const library = await screen.findByRole('region', { name: 'Library' })
+    const wasLast = isBefore(library, await screen.findByRole('region', { name: 'Service status' }))
+    vi.mocked(healthApi.ready).mockResolvedValue(unhealthy)
+
+    // Act
+    await client.refetchQueries()
+
+    // Assert
+    expect(await screen.findByText('Not ready')).toBeInTheDocument()
+    expect(wasLast).toBe(true)
+    expect(isBefore(screen.getByRole('region', { name: 'Service status' }), screen.getByRole('region', { name: 'Library' }))).toBe(true)
+  })
+
+  it('keeps the rest of the page when one block fails', async () => {
+    // Arrange
+    vi.mocked(libraryApi.sources).mockRejectedValue(apiError(500, 'The server hit an unexpected error.'))
+
+    // Act
+    renderPage()
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the library\'s status.')
+    expect(await screen.findByText('No job needs you, and none is in progress.')).toBeInTheDocument()
+    expect(await screen.findByText('Ready')).toBeInTheDocument()
+  })
+
+  it('says it is loading until the first answers arrive', () => {
+    // Arrange
+    vi.mocked(downloadsApi.list).mockReturnValue(new Promise(() => {}))
 
     // Act
     renderPage()

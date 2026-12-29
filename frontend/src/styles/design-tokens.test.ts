@@ -62,7 +62,7 @@ const where = (rule: Rule, declaration: Rule['declarations'][number]) =>
   `${rule.sheet}: ${rule.selector} { ${declaration.property}: ${declaration.value} }`
 
 describe('design tokens', () => {
-  it('defines the shared tints and the error text colour on :root and in .dark', () => {
+  it('defines the shared tints and the error and link text colours on :root and in .dark', () => {
     // Arrange
     const tints = {
       '--tint-selected': 'color-mix(in oklab, var(--primary) 12%, transparent)',
@@ -75,9 +75,10 @@ describe('design tokens', () => {
     const dark = tokensOf('.dark')
 
     // Assert
-    expect(light).toMatchObject({ ...tints, '--text-danger': 'var(--destructive)' })
-    // red-400: the dark --destructive reaches only 3.85:1 on the dark card, short of 4.5:1.
-    expect(dark).toMatchObject({ ...tints, '--text-danger': '#f87171' })
+    expect(light).toMatchObject({ ...tints, '--text-danger': 'var(--destructive)', '--text-link': 'var(--primary)' })
+    // red-400 and indigo-400: the dark --destructive reaches only 3.85:1 on the dark card and the dark
+    // --primary 4.16:1, short of 4.5:1.
+    expect(dark).toMatchObject({ ...tints, '--text-danger': '#f87171', '--text-link': '#818cf8' })
   })
 
   it('writes the selected and warning tints only through their tokens', () => {
@@ -99,21 +100,32 @@ describe('design tokens', () => {
   })
 
   it('colours no text with --destructive, which reads 3.85:1 on the dark card', () => {
-    // Arrange
-    // Button and menu labels in the danger colour, neither a sentence nor a fill; MAM-16 leaves
-    // their dark contrast as it is.
-    const allowed = ['.ui-button-danger', '.ui-button-danger:hover', '.ui-menu-item--danger']
-
     // Act
     const destructiveText = rules.flatMap((rule) =>
       rule.declarations
         .filter((d) => d.property === 'color' && d.value.includes('var(--destructive)'))
-        .map((d) => ({ selector: rule.selector, where: where(rule, d) })),
+        .map((d) => where(rule, d)),
     )
 
     // Assert
-    expect(destructiveText.filter((found) => !allowed.includes(found.selector)).map((found) => found.where)).toEqual([])
-    // Each allowed rule is still found, so the list can't go stale and the scan is seen to read colours.
-    expect(allowed.filter((selector) => !destructiveText.some((found) => found.selector === selector))).toEqual([])
+    expect(destructiveText).toEqual([])
+    // The labels of the danger buttons and menu items take the error text's colour, so the scan is seen to
+    // read colours.
+    expect(rules.filter((rule) => ['.ui-button-danger', '.ui-menu-item--danger'].includes(rule.selector))
+      .flatMap((rule) => rule.declarations.filter((d) => d.property === 'color').map((d) => d.value)))
+      .toEqual(['var(--text-danger)', 'var(--text-danger)'])
+  })
+
+  it('colours words with --primary nowhere, which reads 4.16:1 on the dark card', () => {
+    // Arrange
+    // A field's icon, a bar's fill and a chip's icon: no words, so 3:1 is enough.
+    const allowed = ['.app-search-icon[data-current]', '.jobs-progress-bar', '.recommendation-reason svg']
+
+    // Act
+    const primaryText = rules.filter((rule) =>
+      rule.declarations.some((d) => d.property === 'color' && d.value === 'var(--primary)'))
+
+    // Assert
+    expect(primaryText.map((rule) => rule.selector).toSorted()).toEqual(allowed.toSorted())
   })
 })

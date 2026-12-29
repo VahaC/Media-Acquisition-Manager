@@ -201,4 +201,13 @@ public static class DownloadJobUpdates
                     .SetProperty(job => job.StatusChangedUtc, changedUtc),
                 CancellationToken.None);
     }
+
+    /// <summary>
+    /// Files the failed job <paramref name="jobId"/> away at <paramref name="settledUtc"/>, once: one filed away already
+    /// keeps its first time, and a job that didn't fail is left as it is. Nothing else of the job changes; the caller
+    /// narrows <paramref name="jobs"/> to its own. How many jobs it wrote (0 or 1).
+    /// </summary>
+    public static Task<int> SettleFailureAsync(this IQueryable<DownloadJobEntity> jobs, Guid jobId, DateTime settledUtc) =>
+        jobs.Where(job => job.Id == jobId && job.Status == DownloadJobStatus.Failed && job.FailureSettledUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(job => job.FailureSettledUtc, settledUtc), CancellationToken.None);
 }

@@ -3,6 +3,7 @@
     "title": "Download {{title}}",
     "description": "Send this release to a download client. The destination decides where it lands."
   },
+  "noSeeders": "The source lists no seeders, so this download may never finish.",
   "client": "Download client",
   "clientPlaceholder": "Choose a download client",
   "destination": "Destination",

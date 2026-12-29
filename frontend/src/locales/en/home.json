@@ -1,9 +1,94 @@
 {
-  "title": "Welcome",
-  "lead": "Media Acquisition Manager is a self-hosted place to search your media library and release sources side by side, and to send the release you choose to your download client.",
+  "title": "Home",
+  "setup": {
+    "title": "Finish setting up",
+    "progress": "{{done}} of {{total}} done",
+    "optional": "Optional",
+    "switchedOff": "“{{name}}” is switched off. Switch it on to use it.",
+    "loadFailed": "Could not check what is set up.",
+    "refreshFailed": "Refresh failed, showing the steps as last checked.",
+    "memberNote": "This app isn't ready yet: the owner still has to finish setting it up.",
+    "state": {
+      "done": "Done",
+      "underWay": "Under way"
+    },
+    "open": {
+      "integrations": "Open Integrations",
+      "mediaFolders": "Open Media folders",
+      "library": "Open Library",
+      "destinations": "Open Destinations"
+    },
+    "steps": {
+      "mediaLibrary": {
+        "title": "Connect your media library",
+        "purpose": "Jellyfin tells the app which movies and series you already have."
+      },
+      "mediaFolders": {
+        "title": "Allow the media folders",
+        "purpose": "The app reads your files, to know their quality and find duplicates, only in the folders you allow."
+      },
+      "firstSync": {
+        "title": "Sync the library for the first time",
+        "purpose": "Refresh all on the Library page brings your movies and series into the app."
+      },
+      "releaseSource": {
+        "title": "Connect a release source",
+        "purpose": "The app searches it for releases, through Prowlarr or Jackett."
+      },
+      "downloadClient": {
+        "title": "Connect a download client",
+        "purpose": "qBittorrent or Transmission downloads the releases you choose."
+      },
+      "destination": {
+        "title": "Add a destination",
+        "purpose": "It tells the download client where to save a download."
+      },
+      "catalog": {
+        "title": "Connect TMDb",
+        "purpose": "It feeds the Recommendations page and finds the TMDb ids your library is missing."
+      }
+    }
+  },
+  "jobs": {
+    "title": {
+      "NeedsYou": "Needs you ({{value}})",
+      "InProgress": "In progress ({{value}})"
+    },
+    "all": {
+      "NeedsYou": "All jobs that need you",
+      "InProgress": "All jobs in progress"
+    },
+    "noneNeedsYou": "No job needs you.",
+    "allQuiet": "No job needs you, and none is in progress.",
+    "loadFailed": {
+      "NeedsYou": "Could not load the jobs that need you.",
+      "InProgress": "Could not load the jobs in progress."
+    },
+    "refreshFailed": "Refresh failed, showing the last loaded jobs."
+  },
+  "library": {
+    "title": "Library",
+    "open": "Open Library",
+    "loadFailed": "Could not load the library's status.",
+    "refreshFailed": "Refresh failed, showing the last known sync status.",
+    "neverSynced": "Not synced yet",
+    "queued": "Sync queued…",
+    "syncing": "Syncing…",
+    "syncingProgress": "Syncing… {{read}} of {{total}}",
+    "synced": "Synced {{time}}",
+    "failed": "Sync failed {{time}}: {{error}}",
+    "failedHidden": "Sync failed {{time}}. The owner can see why.",
+    "switchedOff": "Switched off",
+    "cannotRead": "This version of the app can't read it",
+    "asSynced": "As synced {{time}}",
+    "works_one": "{{value}} movie or episode",
+    "works_other": "{{value}} movies and episodes",
+    "series_one": "{{value}} series",
+    "series_other": "{{value}} series",
+    "size": "{{size}} on disk"
+  },
   "status": {
     "title": "Service status",
-    "description": "Whether the server and its database are ready. Checked again every minute.",
     "refreshFailed": "Refresh failed, showing the last known status.",
     "loadFailed": "Could not check the service status.",
     "ready": "Ready",

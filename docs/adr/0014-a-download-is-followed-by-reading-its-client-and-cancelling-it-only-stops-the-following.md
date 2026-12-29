@@ -303,6 +303,23 @@ holds while another tab is open; `view` combines with `status`, and anything but
 the owner's hold only his own jobs. A member's jobs carry no replacement, so a member's Needs you
 holds only the jobs that need linking, and the row's **Replacement** column is the owner's alone.
 
+**A failed download waits under Needs you too, until its sender moves it to Finished (added
+2026-12-29).** A `Failed` job sat under Finished from the start, though a release that never reached
+the client is the sender's to send again or to give up, so a failure nobody was watching went unseen.
+Needs you now holds it, for a member as for the owner, until its sender presses **Move to Finished** on
+the row or the job's page: `POST /api/downloads/{id}/settle` writes when that was
+(`FailureSettledUtc`) and an audit row (`DownloadFailureSettled`) in one transaction. A second press
+keeps the first time and adds no row, a job that didn't fail is 409, another user's a bare 404, and a
+personal access token is refused ([ADR
+0040](0040-a-personal-access-token-acts-as-its-user-reads-what-its-user-reads-and-writes-only-what-an-explicit-list-opens.md)),
+so an assistant sees such a job under `NeedsYou` and leaves it to its user. The status stays `Failed`
+and no client is asked, so the Anti-consequence holds; Finished is still every job in neither of the
+other two. The migration settles every job that had failed before it: an upgrade doesn't open on old
+failures. Beside it, a failed job whose name gives something to search by has **Find another release**,
+the Search page asked for its work's title and year (`ReleaseSearchText`) — never for the season, disc
+or years this one release held, which would find it alone. `DownloadsSettleHttpTests` pins the action
+and the views, `ReleaseSearchTextTests` the search.
+
 **Words in the cells, sentences under the row, verbs in Actions.** A row's **Download** and
 **Replacement** cells say where each stands in a few words; the whole sentences — the block reason,
 the error, the replacement's line with what to do — are in the details a chevron before the title

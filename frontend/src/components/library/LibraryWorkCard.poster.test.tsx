@@ -41,19 +41,20 @@ describe('LibraryWorkCard poster', () => {
     vi.mocked(libraryApi.poster).mockResolvedValue(new Blob(['jpeg bytes'], { type: 'image/jpeg' }))
   })
 
-  it('shows the work\'s own poster beside its title block, the badges and versions outside them', async () => {
+  it('shows the work\'s own poster beside its title block, the ids and versions of the open card outside them', async () => {
     // Arrange
     const work: LibraryWork = { ...aliens, posterUrl: aliensPosterUrl }
 
     // Act
-    const { card } = renderCard(work)
+    const { card, user } = renderCard(work)
+    await user.click(within(card).getByRole('button', { name: 'Чужі' }))
 
     // Assert
     const image = await within(card).findByRole('img', { name: 'Poster of Чужі' })
     expect(image).toHaveAttribute('src', `data:image/jpeg;base64,${btoa('jpeg bytes')}`)
     const lead = leadOf(card)
     expect(lead.parentElement).toHaveClass('library-work-header')
-    expect([...lead.children].map((child) => child.className)).toEqual(['poster-box', 'library-work-heading'])
+    expect([...lead.children].map((child) => child.className)).toEqual(['library-work-toggle', 'poster-box', 'library-work-heading'])
     expect(lead).toContainElement(image)
     expect(within(lead).getByRole('heading', { level: 2, name: 'Чужі' })).toBeInTheDocument()
     expect(within(lead).queryByRole('list', { name: 'Identifiers' })).not.toBeInTheDocument()
@@ -109,6 +110,7 @@ describe('LibraryWorkCard poster', () => {
       worksPage(query, [yellowstoneEpisodeOf({ posterUrl: daybreakPosterUrl })]))
     const { card, user } = renderCard(series)
     await within(leadOf(card)).findByRole('img', { name: 'Poster of Єллоустоун' })
+    await user.click(within(card).getByRole('button', { name: 'Єллоустоун' }))
 
     // Act
     await user.click(within(card).getByRole('button', { name: /^Season 1/ }))

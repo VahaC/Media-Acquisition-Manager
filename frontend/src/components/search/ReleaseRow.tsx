@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ArrowUp, Download, Info, Users } from 'lucide-react'
+import { ArrowUp, Download, Info, TriangleAlert, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { MatchBadges } from '@/components/search/MatchBadges'
 import { ReleaseClaims } from '@/components/search/ReleaseClaims'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { formatDate, formatFileSize, formatNumber } from '@/lib/format'
 import { releaseName } from '@/lib/release-name'
 import type { LibraryMatch, SearchRelease } from '@/lib/types'
+import '@/styles/library.css' // .library-badge-warning — the amber of a release nobody shares
 import '@/styles/search.css' // .search-release* — the row, its title, its corner and its foot
 
 interface ReleaseRowProps {
@@ -33,12 +34,14 @@ interface ReleaseRowProps {
  *
  * What the listing says sits in the top-right corner (Vasyl's layout of 2026-10-14): the seeders and
  * the peers, each saying on hover what it counts, the size under them and the publish date under
- * that; a phone puts them on one line under the text. The source that listed it is at the bottom left,
- * named as the source.
+ * that; a phone puts them on one line under the text. No seeders is a warning in words, not a count
+ * under the arrow of a live release: such a download may never finish. The source that listed it is at
+ * the bottom left, named as the source.
  *
  * Its actions: Details (the parent opens the dialog), Open source, and Download (MAM-13: the parent
- * opens the dialog that sends the release to a download client). On a phone the actions collapse to
- * their icons and keep their names in `title`.
+ * opens the dialog that sends the release to a download client), the one the row is for, so the only
+ * filled one. On a phone the other two collapse to their icons and keep their names in `title`;
+ * Download keeps its label.
  */
 export function ReleaseRow({ release, library, onDetails, onDownload }: ReleaseRowProps) {
   const { t } = useTranslation(['search', 'library'])
@@ -74,15 +77,26 @@ export function ReleaseRow({ release, library, onDetails, onDownload }: ReleaseR
             counts, the words a phone (no hover) reads in the Details dialog. */}
         <div className="search-release-stats">
           <p className="search-release-swarm">
-            <span className="search-release-seeders" title={t('release.seedersHint')}>
-              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-              <span aria-hidden="true">{release.seeders === null ? t('release.countUnknown') : formatNumber(release.seeders)}</span>
-              <span className="sr-only">
-                {release.seeders === null
-                  ? t('release.seedersUnknown')
-                  : t('release.seeders', { count: release.seeders, value: formatNumber(release.seeders) })}
+            {release.seeders === 0 ? (
+              <span className="ui-badge library-badge-warning search-release-no-seeders" title={t('release.noSeedersHint')}>
+                <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+                {t('release.noSeeders')}
               </span>
-            </span>
+            ) : (
+              <span
+                className="search-release-seeders"
+                data-unknown={release.seeders === null || undefined}
+                title={t('release.seedersHint')}
+              >
+                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span aria-hidden="true">{release.seeders === null ? t('release.countUnknown') : formatNumber(release.seeders)}</span>
+                <span className="sr-only">
+                  {release.seeders === null
+                    ? t('release.seedersUnknown')
+                    : t('release.seeders', { count: release.seeders, value: formatNumber(release.seeders) })}
+                </span>
+              </span>
+            )}
             <span className="search-release-peers" title={t('release.peersHint')}>
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               <span aria-hidden="true">{release.peers === null ? t('release.countUnknown') : formatNumber(release.peers)}</span>
@@ -112,9 +126,10 @@ export function ReleaseRow({ release, library, onDetails, onDownload }: ReleaseR
             <span className="label-text">{t('release.details')}</span>
           </Button>
           <ReleaseSourceLink url={release.sourcePageUrl} />
-          <Button type="button" variant="outline" size="sm" title={t('release.download')} onClick={onDownload}>
+          {/* No `label-text`: its words stay on a phone. */}
+          <Button type="button" size="sm" onClick={onDownload}>
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="label-text">{t('release.download')}</span>
+            {t('release.download')}
           </Button>
         </div>
       </div>

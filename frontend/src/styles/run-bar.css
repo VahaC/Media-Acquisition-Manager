@@ -1,0 +1,48 @@
+/* The compact status bar above a page's tabs: how the last run went, a short note and its button, in one
+   line — the TMDb page's Update Jellyfin and Suggestions, the Recommendations page's Computation. Each was
+   a card with a header and pushed the tabs under it down. The manner of the Library's status bar
+   (library.css, .library-bar), but not its classes: that bar's buttons take a line of their own on a phone,
+   and this one's single button stays beside its line there. The status lines and the buttons' row are
+   library.css's (.library-source-status, -warning, -actions). Imported by each component that uses it.
+   Tokens only, so dark mode needs nothing of its own. */
+
+.ui-card.run-bar {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 1rem;
+}
+
+/* As tall without a button as with one, so the tabs below don't move when the answer brings the button.
+   The buttons drop under the lines only where the lines would keep less than their 12rem. */
+.run-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  min-height: 2rem;
+}
+
+/* The status and the note beside it while both fit; else the note goes under the status. */
+.run-bar-lines {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+
+/* The live region around the status lines when there can be two of them. */
+.run-bar-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+
+.run-bar-note {
+  min-width: 0;
+  color: var(--muted-foreground);
+}

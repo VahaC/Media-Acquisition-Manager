@@ -36,7 +36,7 @@ import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
 import '@/styles/settings-list.css' // .settings-* — the heading row, the actions, the table and its states
 import '@/styles/library.css' // .library-source-warning — why Restore, Delete for good or Retry is held
 import '@/styles/search.css' // .search-details-heading — the heading of the files the move planned
-import '@/styles/jobs.css' // .jobs-section, -section-title — the section and its heading
+import '@/styles/jobs.css' // .jobs-section, -section-title, .jobs-actions — the section, its heading, the actions' labels
 
 interface ReplacementSectionProps {
   /** The job the page shows: its release names Keep both's confirmation, its client the message. */
@@ -205,7 +205,7 @@ export function ReplacementSection({ job, replacement, onStart, onDone, onError 
       <div className="settings-header">
         <h2 id={titleId} className="jobs-section-title">{t('oldCopies.title')}</h2>
         {isOwner && data && (data.canRetry || retryReason !== undefined || data.canCancel || data.canRestore || data.canDeleteForGood) && (
-          <div className="settings-actions">
+          <div className="settings-actions jobs-actions">
             {(data.canRetry || retryReason !== undefined) && (
               <ActionButton
                 icon={RotateCw}

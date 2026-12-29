@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { integrationsApi } from '@/lib/integrations-api'
 import { qk } from '@/lib/queries'
@@ -26,15 +26,27 @@ const lastQuery = () => vi.mocked(integrationsApi.list).mock.lastCall?.[0]
 /** The table row (or phone card) of the integration named `name`. */
 const rowOf = (name: string) => screen.getByText(name).closest('tr')!
 
-function renderPage(signedIn: CurrentUser = owner) {
+/**
+ * The address the page is at, so a test can read what the page put there. Not an <output>: its role is the
+ * ok banner's.
+ */
+function Address() {
+  const location = useLocation()
+  return <p title="Address">{location.pathname + location.search}</p>
+}
+
+const address = () => screen.getByTitle('Address').textContent
+
+function renderPage(signedIn: CurrentUser = owner, path = '/settings/integrations') {
   signInAs(signedIn)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <ConfirmProvider>
           <IntegrationsPage />
         </ConfirmProvider>
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -142,6 +154,78 @@ describe('IntegrationsPage', () => {
       .toEqual(['All kinds', 'Media libraries', 'Release sources', 'Download clients', 'Metadata catalogs'])
   })
 
+  it('keeps the filters and the page in its address, and leaves their defaults out of it', async () => {
+    // Arrange
+    vi.mocked(integrationsApi.list).mockImplementation(async (query) => pageOf(query, [localQbittorrent], 30))
+    const { user } = renderPage()
+    await screen.findByText('1–25 of 30')
+
+    // Act
+    await user.type(screen.getByRole('searchbox', { name: 'Search integrations' }), ' qbit ')
+    await vi.waitFor(() => expect(address()).toBe('/settings/integrations?search=qbit'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'DownloadClient')
+    await user.click(await screen.findByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–30 of 30')
+    const secondPage = address()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'All kinds')
+
+    // Assert
+    expect(secondPage).toBe('/settings/integrations?search=qbit&kind=DownloadClient&page=2')
+    expect(await screen.findByText('1–25 of 30')).toBeInTheDocument()
+    expect(address()).toBe('/settings/integrations?search=qbit')
+  })
+
+  it('opens on the filters and the page its address names, as Back and F5 leave them', async () => {
+    // Arrange
+    vi.mocked(integrationsApi.list).mockImplementation(async (query) => pageOf(query, [localQbittorrent], 30))
+
+    // Act
+    renderPage(owner, '/settings/integrations?search=qbit&kind=DownloadClient&page=2')
+
+    // Assert
+    expect(await screen.findByText('26–30 of 30')).toBeInTheDocument()
+    expect(vi.mocked(integrationsApi.list).mock.calls.map(([query]) => query))
+      .toEqual([{ search: 'qbit', kind: 'DownloadClient', page: 2, pageSize: 25 }])
+    expect(screen.getByRole('searchbox', { name: 'Search integrations' })).toHaveValue('qbit')
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveValue('DownloadClient')
+  })
+
+  it('reads a kind its address doesn\'t know as every kind', async () => {
+    // Arrange
+    const path = '/settings/integrations?kind=Toaster'
+
+    // Act
+    renderPage(owner, path)
+
+    // Assert
+    expect(await screen.findByText('Toloka')).toBeInTheDocument()
+    expect(lastQuery()).toEqual({ search: undefined, kind: undefined, page: 1, pageSize: 25 })
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveValue('')
+  })
+
+  it('moves an address past the last page to it, saying Loading… and never that there is no integration', async () => {
+    // Arrange
+    let answer: () => void = () => {}
+    vi.mocked(integrationsApi.list).mockImplementation(async (query) => {
+      if (query.page > 1) return pageOf(query, [], 3)
+      await new Promise<void>((resolve) => {
+        answer = resolve
+      })
+      return pageOf(query, [homeJellyfin, localQbittorrent, toloka])
+    })
+    renderPage(owner, '/settings/integrations?page=9')
+    await vi.waitFor(() => expect(lastQuery()).toEqual({ search: undefined, kind: undefined, page: 1, pageSize: 25 }))
+    const meanwhile = [screen.queryByText('Loading…') !== null, screen.queryByText(/^No integrations yet/) !== null]
+
+    // Act
+    await act(async () => answer())
+
+    // Assert
+    expect(meanwhile).toEqual([true, false])
+    expect(await screen.findByText('1–3 of 3')).toBeInTheDocument()
+    expect(address()).toBe('/settings/integrations')
+  })
+
   it('remembers the page size on this device', async () => {
     // Arrange
     vi.mocked(integrationsApi.list).mockImplementation(async (query) => pageOf(query, [homeJellyfin, toloka], 120))
@@ -155,7 +239,12 @@ describe('IntegrationsPage', () => {
 
     // Assert
     expect(await screen.findByText('1–50 of 120')).toBeInTheDocument()
-    expect(lastQuery()).toEqual({ search: undefined, kind: undefined, page: 1, pageSize: 50 })
+    // Page 2 is never asked for in the new length on the way there.
+    expect(vi.mocked(integrationsApi.list).mock.calls.map(([query]) => query)).toEqual([
+      { search: undefined, kind: undefined, page: 1, pageSize: 25 },
+      { search: undefined, kind: undefined, page: 2, pageSize: 25 },
+      { search: undefined, kind: undefined, page: 1, pageSize: 50 },
+    ])
     expect(localStorage.getItem('mam:integrations:pageSize')).toBe('50')
     // Its own key: the Users page keeps its size.
     expect(localStorage.getItem('mam:users:pageSize')).toBeNull()
@@ -193,6 +282,24 @@ describe('IntegrationsPage', () => {
     expect(screen.getByRole('searchbox', { name: 'Search integrations' })).toHaveValue('')
     expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveValue('')
     expect(screen.queryByText('No integrations match these filters.')).not.toBeInTheDocument()
+  })
+
+  it('clears a search already in the address, with the kind beside it, in one step', async () => {
+    // Arrange
+    vi.mocked(integrationsApi.list).mockImplementation(async (query) =>
+      pageOf(query, query.search || query.kind ? [] : [homeJellyfin, toloka]))
+    const { user } = renderPage(owner, '/settings/integrations?search=zz&kind=Metadata')
+    await screen.findByText('No integrations match these filters.')
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    // Assert
+    expect(await screen.findByText('Toloka')).toBeInTheDocument()
+    expect(address()).toBe('/settings/integrations')
+    expect(screen.getByRole('searchbox', { name: 'Search integrations' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveValue('')
+    expect(integrationsApi.list).toHaveBeenCalledTimes(2)
   })
 
   it('names Add integration in the empty state', async () => {

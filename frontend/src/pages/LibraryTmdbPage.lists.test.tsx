@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { libraryLinksApi } from '@/lib/library-links-api'
 import type { LibraryLinkList, LibraryLinksQuery } from '@/lib/types'
@@ -31,16 +31,25 @@ vi.mock('@/lib/recommendations-api')
 // against (each opening its work's dialog to keep one of the two), and the links whose item the
 // library no longer reports (each removable after a destructive confirmation), a page at a time.
 
-function renderPage(tab: 'NotIdentified' | 'Conflicts' | 'Unattached') {
+/** The address the page is at, so a test can read what a list put there. */
+function Address() {
+  const location = useLocation()
+  return <output aria-label="Address">{location.pathname + location.search}</output>
+}
+
+const address = () => screen.getByRole('status', { name: 'Address' }).textContent
+
+function renderPage(tab: 'NotIdentified' | 'Conflicts' | 'Unattached', page?: number) {
   signInAs(owner)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
       <ConfirmProvider>
-        <MemoryRouter initialEntries={[`/library/tmdb?tab=${tab}`]}>
+        <MemoryRouter initialEntries={[`/library/tmdb?tab=${tab}${page === undefined ? '' : `&page=${page}`}`]}>
           <Routes>
             <Route path="/library/tmdb" element={<LibraryTmdbPage />} />
           </Routes>
+          <Address />
         </MemoryRouter>
       </ConfirmProvider>
     </QueryClientProvider>,
@@ -145,6 +154,59 @@ describe('LibraryTmdbPage lists of links', () => {
 
       // Assert
       expect(listAsks().at(-1)).toEqual({ filter: 'NotWritten', page: 2, pageSize: 25 })
+      expect(address()).toBe('/library/tmdb?tab=NotIdentified&page=2')
+    })
+
+    it('opens at the page its address names, and starts another tab at its first', async () => {
+      // Arrange
+      serveLists(async (query) => linksPage(query, [refusedRow], 40))
+      const { user } = renderPage('NotIdentified', 2)
+      await cardOf('120. Landing Stripling')
+      expect(listAsks()).toEqual([{ filter: 'NotWritten', page: 2, pageSize: 25 }])
+
+      // Act
+      await user.click(screen.getByRole('tab', { name: 'Conflicts' }))
+
+      // Assert
+      expect(address()).toBe('/library/tmdb?tab=Conflicts')
+      await vi.waitFor(() => expect(listAsks().at(-1)).toEqual({ filter: 'Conflict', page: 1, pageSize: 25 }))
+    })
+
+    it('asks once, for the first page, when the page length changes on a later one', async () => {
+      // Arrange
+      serveLists(async (query) => linksPage(query, [refusedRow], 60))
+      const { user } = renderPage('NotIdentified', 2)
+      await cardOf('120. Landing Stripling')
+
+      // Act
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Per page' }), '50')
+
+      // Assert
+      await vi.waitFor(() => expect(address()).toBe('/library/tmdb?tab=NotIdentified'))
+      expect(listAsks()).toEqual([
+        { filter: 'NotWritten', page: 2, pageSize: 25 },
+        { filter: 'NotWritten', page: 1, pageSize: 50 },
+      ])
+    })
+
+    it('says Loading… for a page past the last one, and moves to the last', async () => {
+      // Arrange
+      let answerLastPage = () => {}
+      const lastPage = new Promise<void>((resolve) => { answerLastPage = resolve })
+      serveLists(async (query) => {
+        if (query.page === 2) await lastPage
+        return linksPage(query, query.page === 2 ? [refusedRow] : [], 40)
+      })
+      renderPage('NotIdentified', 7)
+      await vi.waitFor(() => expect(address()).toBe('/library/tmdb?tab=NotIdentified&page=2'))
+
+      // Act
+      const loading = within(screen.getByRole('tabpanel')).getByText('Loading…')
+      answerLastPage()
+
+      // Assert
+      expect(await cardOf('120. Landing Stripling')).toBeInTheDocument()
+      expect(loading).not.toBeInTheDocument()
     })
 
     it('shows why the list couldn\'t load, with Try again', async () => {

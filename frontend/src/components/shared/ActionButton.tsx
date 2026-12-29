@@ -22,7 +22,7 @@ interface ActionButtonProps {
 /**
  * An owner's action on a card or a section: its icon and label, a spinner and "…ing" while its own
  * request is pending, and the reason on hover when it can't be used. The label hides on a phone in a
- * `.settings-actions` or `.duplicates-actions` row; the title names the button then.
+ * `.settings-actions` row, where the title names the button; a `.duplicates-actions` or `.jobs-actions` row keeps it.
  *
  * MAM-26 — moved out of the MAM-21 Duplicates card, so a replacement's Retry, Restore and Delete for
  * good on the job's page look and behave as Confirm, Dismiss and Undo do.

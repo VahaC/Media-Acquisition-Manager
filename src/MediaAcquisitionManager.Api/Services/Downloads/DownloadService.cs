@@ -16,6 +16,7 @@ using MediaAcquisitionManager.Core.Enums;
 using MediaAcquisitionManager.Core.Paging;
 using MediaAcquisitionManager.Core.Paths;
 using MediaAcquisitionManager.Core.Replacements;
+using MediaAcquisitionManager.Core.Search;
 using MediaAcquisitionManager.Core.Texts;
 using MediaAcquisitionManager.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +27,7 @@ namespace MediaAcquisitionManager.Api.Services.Downloads;
 /// <remarks>
 /// <para>
 /// This service decides what may be sent and writes the job; <see cref="IDownloadSender"/> talks to the
-/// source and the client. MAM-14 — it reads and cancels jobs without talking to anyone: what the client says
+/// source and the client. MAM-14 — it reads, cancels and files away jobs without talking to anyone: what the client says
 /// about a job is <see cref="IDownloadJobPoller"/>'s to read.
 /// </para>
 /// <para>
@@ -65,6 +66,9 @@ public sealed class DownloadService(
     // MAM-14 — a cancel of a Created job younger than DownloadJobPoller.InterruptedSendAge: its send may still be
     // under way, and only an interrupted one can be cancelled.
     private static readonly Message StillBeingSentError = Message.Of("downloads.cancel.still-being-sent");
+
+    // Filing away a job that didn't fail: it is among the finished ones already, or something still happens to it.
+    private static readonly Message NotFailedError = Message.Of("downloads.settle.not-failed");
 
     // MAM-24 — why a replacement ends when its download is cancelled from the Jobs page (R6). MAM-47 — a message (WP9).
     private static readonly Message ReplacementCancelledReason = Message.Of("replacements.following.download-cancelled-by-you");
@@ -462,6 +466,35 @@ public sealed class DownloadService(
             : DownloadCancelResult.NothingToStop(NothingToStopError(job.Status));
     }
 
+    public async Task<DownloadSettleResult> SettleFailureAsync(Guid jobId, Guid callerUserId, CancellationToken cancellationToken = default)
+    {
+        if (await JobRows(job => job.Id == jobId && job.RequestedByUserId == callerUserId).SingleOrDefaultAsync(cancellationToken) is not { } row)
+            return DownloadSettleResult.NotFound;
+        // Failed is an end, so what was read here holds: nothing brings such a job back.
+        if (row.Job.Status != DownloadJobStatus.Failed)
+            return DownloadSettleResult.NotFailed(NotFailedError);
+
+        // The job and its audit row in one transaction, as CancelAsync writes them. Conditional: a second click, or one
+        // racing this one, keeps the first time and records nothing.
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            var now = time.GetUtcNow().UtcDateTime;
+            if (await db.DownloadJobs.Where(job => job.RequestedByUserId == callerUserId).SettleFailureAsync(jobId, now) == 1)
+            {
+                var actor = await ActorAsync(callerUserId, cancellationToken);
+                auditTrail.Record(AuditAction.DownloadFailureSettled, actor, AuditTarget.DownloadJob(row.Job, row.ReleaseTitle));
+                await db.SaveChangesAsync(cancellationToken);
+                logger.LogInformation("{ActorUserName} filed away failed download job {JobId}.", actor.UserName, jobId);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        db.ChangeTracker.Clear();
+        return DownloadSettleResult.Settled(
+            (await FindJobAsync(jobId, await db.IsInstallationOwnerAsync(callerUserId, cancellationToken), cancellationToken))!);
+    }
+
     // ── checks ──────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -611,7 +644,7 @@ public sealed class DownloadService(
         from job in db.DownloadJobs.AsNoTracking().Where(which)
         join release in db.Releases.AsNoTracking() on job.ReleaseId equals release.Id
         from replacement in db.ReplacementJobs.AsNoTracking().Where(replacement => replacement.DownloadJobId == job.Id).DefaultIfEmpty()
-        select new JobRow(job, release.Description ?? release.Title, release.SourceName, replacement);
+        select new JobRow(job, release.Title, release.Description, release.Kind, release.SourceName, replacement);
 
     /// <summary>
     /// The answer to a request id sent again: its job when it asks for what the job was made for, a refusal
@@ -696,7 +729,15 @@ public sealed class DownloadService(
         ];
     }
 
-    private DownloadJobDto ToDto(JobRow row, bool forOwner) => mapper.ToDto(row.Job, row.ReleaseTitle, row.SourceName ?? "", forOwner);
+    private DownloadJobDto ToDto(JobRow row, bool forOwner) =>
+        mapper.ToDto(
+            row.Job,
+            row.ReleaseTitle,
+            row.SourceName ?? "",
+            row.Job.Status == DownloadJobStatus.Failed
+                ? ReleaseSearchText.For(row.ListedTitle, row.Description, row.ReleaseKind == ReleaseKind.Tv)
+                : null,
+            forOwner);
 
     /// <summary>
     /// MAM-24, R10 — <paramref name="replacement"/> as the Jobs page shows it: whether replacement is switched off now,
@@ -970,8 +1011,14 @@ public sealed class DownloadService(
             .Select(user => new AuditActor(user.Id, user.UserName))
             .SingleAsync(cancellationToken);
 
-    /// <summary>A job with its release's name and source, and (MAM-24) the replacement it carries, read together.</summary>
-    private sealed record JobRow(DownloadJobEntity Job, string ReleaseTitle, string? SourceName, ReplacementJobEntity? Replacement);
+    /// <summary>A job with its release's listing — its title, its description, its kind and its source — and (MAM-24) the
+    /// replacement it carries, read together.</summary>
+    private sealed record JobRow(
+        DownloadJobEntity Job, string ListedTitle, string? Description, ReleaseKind ReleaseKind, string? SourceName, ReplacementJobEntity? Replacement)
+    {
+        /// <summary>The name the release goes by (<see cref="ReleaseEntity.Description"/>).</summary>
+        public string ReleaseTitle => Description ?? ListedTitle;
+    }
 
     /// <summary>MAM-26 — one name a replacement's move planned, with only what the Jobs line counts of it.</summary>
     private sealed record ReplacementNameCount(Guid ReplacementJobId, Guid ReplacementJobFileId, ReplacementNameKind Kind, ReplacementNameState State);

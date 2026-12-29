@@ -245,6 +245,7 @@ describe('LibraryPage TMDb links', () => {
     await cardOf('Чужі')
     await user.type(screen.getByRole('searchbox', { name: 'Search the library' }), 'Landing')
     await user.selectOptions(identifiersFilter(), 'Missing')
+    await waitFor(() => expect(libraryApi.works).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'Landing', identifiers: 'Missing' })))
 
     // Act
     await user.click(screen.getByRole('link', { name: 'Review works without a TMDb id' }))

@@ -269,6 +269,30 @@ describe('DuplicatesPage decisions', () => {
     expect(screen.queryByText(dismissedRow)).not.toBeInTheDocument()
   })
 
+  it('drops the short rows on another page, and doesn\'t bring them back with the page they were made on', async () => {
+    // Arrange
+    let dismissed = false
+    vi.mocked(duplicatesApi.list).mockImplementation(async (query) =>
+      duplicatesPage(query, query.page === 1 && !dismissed ? [possibleGroupOf()] : [sameWorkGroup], 60))
+    vi.mocked(duplicatesApi.decide).mockImplementation(async () => {
+      dismissed = true
+    })
+    const { user } = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    await vi.waitFor(() => expect(rowsOnScreen()).toEqual([dismissedRow, 'Єллоустоун']))
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–50 of 60')
+    const nextPage = rowsOnScreen()
+    await user.click(screen.getByRole('button', { name: 'Previous page' }))
+    await screen.findByText('1–25 of 60')
+
+    // Assert
+    expect(nextPage).toEqual(['Єллоустоун'])
+    expect(rowsOnScreen()).toEqual(['Єллоустоун'])
+  })
+
   it('keeps a confirmed match on the list, shown as confirmed with Undo', async () => {
     // Arrange
     serverWith()

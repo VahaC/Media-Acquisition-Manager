@@ -1,5 +1,13 @@
 import { i18n } from './i18n'
-import type { RecommendationRun, RecommendationSettings, RecommendationSort, RecommendationTab } from './types'
+import type {
+  CatalogWorkKind,
+  RecommendationReasonKind,
+  RecommendationRun,
+  RecommendationSettings,
+  RecommendationSort,
+  RecommendationTab,
+} from './types'
+import { oneOf } from './use-list-address'
 
 /** MAM-33 — the tabs in the order the page shows them (Vasyl's decision 2). */
 export const RECOMMENDATION_TABS: readonly RecommendationTab[] = ['Movies', 'Series', 'Cartoons', 'Documentaries']
@@ -11,8 +19,58 @@ export const RECOMMENDATION_SORTS: readonly RecommendationSort[] = ['Score', 'Ra
  * MAM-33 — the order the address names (`?sort=Rating`); Score when it names none, or one that isn't
  * an order in this exact spelling, as the server would refuse it.
  */
-export function sortFrom(value: string | null): RecommendationSort {
-  return RECOMMENDATION_SORTS.find((sort) => sort === value) ?? 'Score'
+export function sortFrom(value: string): RecommendationSort {
+  return oneOf(value, RECOMMENDATION_SORTS, 'Score')
+}
+
+const REASON_KINDS: readonly RecommendationReasonKind[] = [
+  'Collection', 'Director', 'Creator', 'Recommended', 'MissingSeasons', 'TopRated', 'NewAtSource',
+]
+const WORK_KINDS: readonly CatalogWorkKind[] = ['Movie', 'Series']
+
+/** MAM-33 — what a tab is filtered by. `''` is "not filtered"; the genre and the decade as their option values. */
+export interface RecommendationFilterValues {
+  reason: RecommendationReasonKind | ''
+  /** A catalog genre id. */
+  genreId: string
+  /** The first year of a decade, "1990". */
+  decade: string
+  kind: CatalogWorkKind | ''
+  /** Keeps only the works a release source carries. */
+  available: boolean
+}
+
+/** The filters' names in the page's address: none is the Releases dialog's (releases-address.ts). */
+export type RecommendationFilterParam = 'reason' | 'genre' | 'decade' | 'kind' | 'available'
+
+/** The address's parameters of a tab with no filter. */
+export const NO_FILTER_PARAMS: Readonly<Record<RecommendationFilterParam, string>> = {
+  reason: '', genre: '', decade: '', kind: '', available: '',
+}
+
+/**
+ * MAM-33 — the filters the address names (`?reason=Director&genre=18`). A value the server would refuse
+ * reads as no filter: the page would otherwise open on an error, with no toolbar to change it in.
+ */
+export function filtersFrom(params: Readonly<Record<RecommendationFilterParam, string>>): RecommendationFilterValues {
+  return {
+    reason: oneOf(params.reason, REASON_KINDS, ''),
+    genreId: /^\d{1,9}$/.test(params.genre) ? params.genre : '',
+    decade: /^\d{3}0$/.test(params.decade) ? params.decade : '',
+    kind: oneOf(params.kind, WORK_KINDS, ''),
+    available: params.available === 'true',
+  }
+}
+
+/** MAM-33 — `filters` as the address's parameters. */
+export function filterParams(filters: RecommendationFilterValues): Record<RecommendationFilterParam, string> {
+  return {
+    reason: filters.reason,
+    genre: filters.genreId,
+    decade: filters.decade,
+    kind: filters.kind,
+    available: filters.available ? 'true' : '',
+  }
 }
 
 /** MAM-33 — the settings field that switches each tab on or off. */

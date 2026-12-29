@@ -170,6 +170,8 @@ public sealed class DownloadsGetHttpTests : IClassFixture<MediaAcquisitionManage
                 "replacement",
                 // MAM-30 — what its key is: a category or a folder.
                 "destinationKind",
+                // When its failure was settled, and what a search for another release of the work is made with.
+                "failureSettledUtc", "searchText",
             ],
             root.EnumerateObject().Select(property => property.Name));
         Assert.Equal("Submitted", root.GetProperty("status").GetString());
@@ -179,6 +181,9 @@ public sealed class DownloadsGetHttpTests : IClassFixture<MediaAcquisitionManage
         Assert.Equal(JsonValueKind.Null, root.GetProperty("progress").ValueKind);
         Assert.Equal(JsonValueKind.Null, root.GetProperty("blockReason").ValueKind);
         Assert.Equal(JsonValueKind.Null, root.GetProperty("replacement").ValueKind);
+        // Both are a failed job's alone.
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("failureSettledUtc").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("searchText").ValueKind);
         Assert.EndsWith("Z", root.GetProperty("createdUtc").GetString(), StringComparison.Ordinal);
         Assert.EndsWith("Z", root.GetProperty("statusChangedUtc").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain(ReleaseSeeder.PlantedLinkToken, text, StringComparison.Ordinal);

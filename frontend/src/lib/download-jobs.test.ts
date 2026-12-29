@@ -1,4 +1,5 @@
 import {
+  awaitsSettling,
   canCancelJob,
   DOWNLOAD_JOB_STATUSES,
   isJobFollowed,
@@ -6,7 +7,7 @@ import {
   isReplacementBeingChecked,
   isReplacementWorkedOn,
   JOB_TABS,
-  jobTabFrom,
+  jobsListAddress,
   jobTabView,
 } from '@/lib/download-jobs'
 import type { ReplacementJobState } from '@/lib/types'
@@ -177,25 +178,6 @@ describe('the Jobs page\'s tabs', () => {
     expect(tabs).toEqual(expected)
   })
 
-  it.each([
-    ['NeedsYou', 'NeedsYou'],
-    ['InProgress', 'InProgress'],
-    ['Finished', 'Finished'],
-    ['All', 'All'],
-    [null, 'All'],
-    ['Downloading', 'All'],
-    ['needsyou', 'All'],
-  ])('reads ?tab=%s as the %s tab', (param, expected) => {
-    // Arrange
-    const asked = param
-
-    // Act
-    const tab = jobTabFrom(asked)
-
-    // Assert
-    expect(tab).toBe(expected)
-  })
-
   it('asks the server for each tab\'s own view, and for none on All', () => {
     // Arrange
     const tabs = JOB_TABS
@@ -205,5 +187,39 @@ describe('the Jobs page\'s tabs', () => {
 
     // Assert
     expect(views).toEqual(['NeedsYou', 'InProgress', 'Finished', undefined])
+  })
+})
+
+describe('a failed job', () => {
+  it('waits to be settled until its user moves it to Finished, and no other job does', () => {
+    // Arrange
+    const jobs = [
+      ...DOWNLOAD_JOB_STATUSES.map((status) => jobOf({ status })),
+      jobOf({ status: 'Failed', failureSettledUtc: '2026-10-02T10:00:00Z' }),
+    ]
+
+    // Act
+    const waiting = jobs.filter(awaitsSettling)
+
+    // Assert
+    expect(waiting).toEqual([jobOf({ status: 'Failed' })])
+  })
+})
+
+describe('the way back from a job\'s page', () => {
+  it.each<[string, unknown, string]>([
+    ['the tab and page the job was opened from', { jobsSearch: '?tab=NeedsYou&page=2' }, '/jobs?tab=NeedsYou&page=2'],
+    ['the list itself, from the first page of All', { jobsSearch: '' }, '/jobs'],
+    ['the list itself, from a link that carries nothing', null, '/jobs'],
+    ['the list itself, from an entry with a state of its own', { releasesSteps: 1 }, '/jobs'],
+  ])('leads to %s', (_, state, expected) => {
+    // Arrange
+    const kept = state
+
+    // Act
+    const address = jobsListAddress(kept)
+
+    // Assert
+    expect(address).toBe(expected)
   })
 })

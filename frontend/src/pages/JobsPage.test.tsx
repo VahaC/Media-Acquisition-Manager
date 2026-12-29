@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { downloadsApi } from '@/lib/downloads-api'
 import { formatDateTime, formatNumber } from '@/lib/format'
@@ -41,10 +41,16 @@ function listing(items: DownloadJob[], total = items.length) {
   vi.mocked(downloadsApi.list).mockImplementation(async (query) => jobsPage(query, items, total))
 }
 
-/** The address the page is at, so a test can read what the tabs put there. */
+/** The address the page is at, so a test can read what the tabs put there, and the browser's Back. */
 function Address() {
   const location = useLocation()
-  return <output aria-label="Address">{location.pathname + location.search}</output>
+  const navigate = useNavigate()
+  return (
+    <>
+      <output aria-label="Address">{location.pathname + location.search}</output>
+      <button type="button" onClick={() => void navigate(-1)}>Back</button>
+    </>
+  )
 }
 
 const address = () => screen.getByRole('status', { name: 'Address' }).textContent
@@ -153,6 +159,25 @@ describe('JobsPage', () => {
     expect(row.queryByText(/quarantine/)).not.toBeInTheDocument()
     expect(row.queryByRole('button', { name: /restore/i })).not.toBeInTheDocument()
     expect(row.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+  })
+
+  it('leads from a job back to the page of the tab it was opened on', async () => {
+    // Arrange
+    listing([downloadedJob], 60)
+    const { user } = renderPage(member, '/jobs?tab=Finished')
+    await screen.findByText('1–25 of 60')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–50 of 60')
+    await user.click(screen.getByText(downloadedJob.releaseTitle, asTitle))
+    await screen.findByText('Job details')
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+
+    // Assert
+    expect(await screen.findByText('26–50 of 60')).toBeInTheDocument()
+    expect(address()).toBe('/jobs?tab=Finished&page=2')
+    expect(screen.getByRole('tab', { name: 'Finished' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('links each release title to its job\'s details', async () => {
@@ -291,12 +316,15 @@ describe('JobsPage', () => {
     await screen.findByText('1–25 of 30')
     await user.click(screen.getByRole('button', { name: 'Next page' }))
     await screen.findByText('26–30 of 30')
+    const second = address()
 
     // Act
     await user.click(screen.getByRole('tab', { name: 'Finished' }))
 
     // Assert
     expect(await screen.findByText('1–25 of 30')).toBeInTheDocument()
+    expect(second).toBe('/jobs?page=2')
+    expect(address()).toBe('/jobs?tab=Finished')
     expect(queries()).toEqual([
       { view: undefined, page: 1, pageSize: 25 },
       { view: undefined, page: 2, pageSize: 25 },
@@ -389,6 +417,45 @@ describe('JobsPage', () => {
     expect(await screen.findByText('1–50 of 60')).toBeInTheDocument()
     expect(lastQuery()).toEqual({ view: undefined, page: 1, pageSize: 50 })
     expect(localStorage.getItem('mam:jobs:pageSize')).toBe('50')
+  })
+
+  it('starts again at page 1 at another page size, asking for that page alone', async () => {
+    // Arrange
+    listing([downloadedJob], 60)
+    const { user } = renderPage(member, '/jobs?page=2')
+    await screen.findByText('26–50 of 60')
+
+    // Act
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Per page' }), '50')
+
+    // Assert
+    expect(await screen.findByText('1–50 of 60')).toBeInTheDocument()
+    expect(address()).toBe('/jobs')
+    expect(queries()).toEqual([
+      { view: undefined, page: 2, pageSize: 25 },
+      { view: undefined, page: 1, pageSize: 50 },
+    ])
+  })
+
+  it('says Loading…, not that the tab is empty, while an address past the last page moves to it', async () => {
+    // Arrange
+    let answerLast = () => {}
+    vi.mocked(downloadsApi.list).mockImplementation((query) => query.page === 9
+      ? Promise.resolve(jobsPage(query, [], 30))
+      : new Promise((resolve) => { answerLast = () => resolve(jobsPage(query, [downloadedJob], 30)) }))
+    renderPage(member, '/jobs?tab=NeedsYou&page=9')
+    await vi.waitFor(() => expect(lastQuery()).toEqual({ view: 'NeedsYou', page: 2, pageSize: 25 }))
+    const loading = screen.queryByText('Loading…')
+    const table = screen.queryByRole('table')
+
+    // Act
+    answerLast()
+
+    // Assert
+    expect(await screen.findByText('26–30 of 30')).toBeInTheDocument()
+    expect(loading).not.toBeNull()
+    expect(table).toBeNull()
+    expect(address()).toBe('/jobs?tab=NeedsYou&page=2')
   })
 
   it('moves to the last page there is when the tab\'s list shrank under the page on screen', async () => {
@@ -614,7 +681,7 @@ describe('JobsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not cancel this job. Reload the page and try again.')
   })
 
-  it('names the Cancel button in its title, for the icon alone on a phone', async () => {
+  it('keeps the words of a row\'s actions on a phone, unlike the other settings tables', async () => {
     // Arrange
     renderPage()
 
@@ -624,6 +691,6 @@ describe('JobsPage', () => {
     // Assert
     expect(button).toHaveAttribute('title', 'Cancel job')
     expect(button.querySelector('.label-text')).toHaveTextContent('Cancel job')
-    expect(button.closest('.settings-actions')).not.toBeNull()
+    expect(button.closest('.settings-actions')).toHaveClass('jobs-actions')
   })
 })

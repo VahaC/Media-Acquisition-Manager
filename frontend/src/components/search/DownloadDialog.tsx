@@ -81,6 +81,11 @@ interface Sent {
 
 interface DownloadDialogProps {
   release: SearchRelease
+  /**
+   * What takes the focus once the dialog closes, when that isn't what held it as the dialog opened: from
+   * a release's Details, which close as this opens, the row's button they were opened from.
+   */
+  opener?: Element | null
   onClose: () => void
 }
 
@@ -113,8 +118,11 @@ interface DownloadDialogProps {
  * and the reason, and never falls back to Keep both on its own (Vasyl's decision 7 of 2026-10-09).
  * The ticks that count are worked out during render from the latest answer, so a destination's copies
  * never carry another's ticks, and a copy that can't be replaced any more is never sent.
+ *
+ * A release the source lists no seeders for says over the fields that it may never finish; it is sent all
+ * the same, as a seeder can come back.
  */
-export function DownloadDialog({ release, onClose }: DownloadDialogProps) {
+export function DownloadDialog({ release, opener: openedFrom, onClose }: DownloadDialogProps) {
   const { t } = useTranslation(['downloads', 'common'])
   const isOwner = useAuthStore((state) => state.user?.isOwner === true)
   const options = useDownloadOptions(release.id)
@@ -129,6 +137,9 @@ export function DownloadDialog({ release, onClose }: DownloadDialogProps) {
   const replaceHintId = useId()
   const replacementErrorId = useId()
   const clientWarningId = useId()
+  const noSeedersId = useId()
+  // The row's button, to give the focus back to on close, as RecommendationOverviewDialog does.
+  const [opener] = useState(() => openedFrom ?? document.activeElement)
   // One id per submission, made when the dialog opens. A resend after a thrown error (the network, a
   // refusal) keeps it: a request that did reach the server is then answered with the job it made
   // instead of becoming a second download. Only a Failed job replaces it, as nothing reached the
@@ -430,9 +441,11 @@ export function DownloadDialog({ release, onClose }: DownloadDialogProps) {
       )}
     </>
   )
-  // In Replace mode Send reads what it is warned of: the folder that can't be checked, and the clients
-  // whose torrents couldn't be read for the held marks.
+  const noSeeders = release.seeders === 0 && clients.length > 0
+  // Send reads what it is warned of: a release nobody shares, the folder that can't be checked, and, in
+  // Replace mode, the clients whose torrents couldn't be read for the held marks.
   const sendDescribedBy = [
+    ...(noSeeders ? [noSeedersId] : []),
     ...(notCheckedReason ? [warningId] : []),
     ...(replace ? clientWarnings.map((_, at) => `${clientWarningId}-${at}`) : []),
   ].join(' ')
@@ -463,6 +476,12 @@ export function DownloadDialog({ release, onClose }: DownloadDialogProps) {
           >
             {t('optionsRefreshFailed')}{' '}{getApiErrorMessage(options.error)}
           </Banner>
+        )}
+        {noSeeders && (
+          <p id={noSeedersId} className="library-source-warning">
+            <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('noSeeders')}</span>
+          </p>
         )}
         {/* MAM-4 — each label sits beside its select, tied by id: a label wrapping a select made the
             browser read the select's own value into its name. */}
@@ -510,7 +529,13 @@ export function DownloadDialog({ release, onClose }: DownloadDialogProps) {
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
       {/* MAM-24 — wider once the owner's copies are listed: on the answer, not on the radio, so the
           radios never move under the pointer. */}
-      <DialogContent className={cn('settings-dialog', works.length > 0 && 'download-dialog-wide')}>
+      <DialogContent
+        className={cn('settings-dialog', works.length > 0 && 'download-dialog-wide')}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (opener instanceof HTMLElement) opener.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="search-details-title">{t('dialog.title', { title: releaseName(release) })}</DialogTitle>
           <DialogDescription>{t('dialog.description')}</DialogDescription>

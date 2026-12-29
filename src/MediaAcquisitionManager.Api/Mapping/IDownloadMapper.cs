@@ -14,14 +14,15 @@ public interface IDownloadMapper
     /// <paramref name="sourceName"/>, read with it by the caller. A service's sentence of why it failed only
     /// when the reader is the installation owner (<paramref name="forOwner"/>); anyone else reads the app's
     /// sentence naming that service. MAM-14 — the same for the client's sentence of why it isn't moving on. MAM-30 — and
-    /// a folder job's folder only for the owner (D13).
+    /// a folder job's folder only for the owner (D13). <paramref name="searchText"/> searches for another release of the
+    /// job's work; <c>null</c> for a job that didn't fail.
     /// </summary>
-    DownloadJobDto ToDto(DownloadJobEntity job, string releaseTitle, string sourceName, bool forOwner);
+    DownloadJobDto ToDto(DownloadJobEntity job, string releaseTitle, string sourceName, string? searchText, bool forOwner);
 
     /// <summary>
     /// MAM-47 — why <paramref name="job"/> failed, as the reader may read it: the stored message for the owner and for the
     /// app's own sentences, else the app's sentence naming the service (<paramref name="sourceName"/> or the client)
-    /// without what it said. What <see cref="ToDto(DownloadJobEntity, string, string, bool)"/> renders as the job's error;
+    /// without what it said. What <see cref="ToDto(DownloadJobEntity, string, string, string?, bool)"/> renders as the job's error;
     /// an MCP summary nests it (ADR 0042).
     /// </summary>
     Message? ErrorOf(DownloadJobEntity job, string sourceName, bool forOwner);

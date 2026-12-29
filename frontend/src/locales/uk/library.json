@@ -255,6 +255,15 @@
     "identifier": "{{scheme}} {{value}}",
     "identifierSource": "Джерело: {{source}}",
     "missingIdentifier": "Немає {{scheme}} ID",
+    "warnings": "Попередження",
+    "totalSize": "разом {{size}}",
+    "copies": {
+      "notFound": "{{value}} не знайдено",
+      "unreadable": "{{value}} не вдалося прочитати",
+      "noAppPath": "{{value}} без шляху в застосунку",
+      "noFile": "{{value}} без файлу",
+      "notInspected": "{{value}} ще не проаналізовано"
+    },
     "versions": "Версії",
     "noVersions": "Медіатека не надала жодної версії.",
     "noEpisodes": "Медіатека не надала жодної серії."
@@ -266,6 +275,10 @@
   },
   "seasons": {
     "label": "Сезони",
+    "count_one": "{{value}} сезон",
+    "count_few": "{{value}} сезони",
+    "count_many": "{{value}} сезонів",
+    "count_other": "{{value}} сезону",
     "episodes_one": "{{value}} серія",
     "episodes_few": "{{value}} серії",
     "episodes_many": "{{value}} серій",
@@ -292,8 +305,10 @@
       "tableTitle": "Версії таблицею"
     },
     "unlabelled": "Версія {{number}}",
+    "showAll": "Показати всі {{value}}",
     "resolutionClass": "{{value}}p",
     "noAppPath": "Немає шляху в застосунку",
+    "notFound": "Файл не знайдено",
     "unreadable": "Не вдалося прочитати",
     "unknown": "Невідомо",
     "table": {

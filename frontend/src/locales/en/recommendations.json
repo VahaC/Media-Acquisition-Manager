@@ -123,7 +123,7 @@
   },
   "run": {
     "title": "Computation",
-    "description": "The lists are computed again after each library sync, from your library and the metadata catalog.",
+    "description": "The lists are computed again after each library sync.",
     "loadFailed": "Could not load the latest computation.",
     "refreshFailed": "Refresh failed, showing the computation as last loaded.",
     "never": "Not computed yet.",
@@ -147,6 +147,7 @@
     "recompute": "Recompute now",
     "starting": "Starting…",
     "startFailed": "Could not start a computation.",
+    "notOwner": "Only the owner can recompute them now.",
     "noCatalog": "Connect a metadata catalog under Integrations first."
   },
   "attribution": "Film and show data from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.",

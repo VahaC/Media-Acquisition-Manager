@@ -7,9 +7,11 @@ import { OfflineStrip } from '@/components/OfflineStrip'
 import { RouteErrorBoundary } from '@/components/RouteErrorBoundary'
 import { UserMenu } from '@/components/UserMenu'
 import { useAuthStore } from '@/lib/auth-store'
-import { navItemsFor } from '@/lib/nav-items'
-import { useRecommendationSettings } from '@/lib/queries'
+import { formatNumber } from '@/lib/format'
+import { navItemsFor, type NavItem } from '@/lib/nav-items'
+import { useJobCounts, useRecommendationSettings } from '@/lib/queries'
 import { enabledTabs } from '@/lib/recommendations'
+import { TO_PAGE_TOP, usePageTop } from '@/lib/use-page-top'
 import '@/styles/app-layout.css' // .app-* — the header, its nav links and the content column around every page
 
 /**
@@ -28,13 +30,21 @@ import '@/styles/app-layout.css' // .app-* — the header, its nav links and the
  * MAM-33 — the Recommendations link goes once the user's settings say all four of their tabs are off:
  * the page would only say so. It stays while they load and when they can't be read, as a failed read
  * must not hide a feature.
+ *
+ * The Jobs link counts the user's jobs that wait for their decision, on every page: nothing else says so
+ * away from the Jobs page. A page opened by a link starts at its top (usePageTop), and a header link
+ * brings the page already on screen back to its top too.
  */
 export function AppLayout() {
   const { t } = useTranslation()
+  usePageTop()
   const user = useAuthStore((state) => state.user)
   const recommendationSettings = useRecommendationSettings(user !== null)
   const recommendationsOff = recommendationSettings.data !== undefined
     && enabledTabs(recommendationSettings.data).length === 0
+  const jobCounts = useJobCounts(user !== null)
+  // Nothing while unknown, and nothing once a refresh failed: an old count could send them for nothing.
+  const jobsWaiting = jobCounts.isSuccess ? jobCounts.data.needsYouCount : 0
 
   return (
     <div className="app-shell">
@@ -42,7 +52,7 @@ export function AppLayout() {
           the header takes (a second row on a phone). */}
       <div className="app-top">
         <header className="app-header">
-          <Link to="/" className="app-brand" title={t('versionTitle')}>
+          <Link to="/" state={TO_PAGE_TOP} className="app-brand" title={t('versionTitle')}>
             <AppLogo />
             {/* MAM-16 — the version under the name. Blocks rather than spans, so the link is named
                 "Media Acquisition Manager v0.1.0" with the space a screen reader needs between them. */}
@@ -60,12 +70,8 @@ export function AppLayout() {
                       the page's entry. */}
                   {navItemsFor('header', user)
                     .filter(({ path }) => path !== '/search' && !(recommendationsOff && path === '/recommendations'))
-                    .map(({ path, labelKey, icon: Icon, end }) => (
-                      // The title names the link once a narrow screen hides its label.
-                      <NavLink key={path} to={path} end={end} className="app-nav-link" title={t(labelKey)}>
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                        <span className="label-text">{t(labelKey)}</span>
-                      </NavLink>
+                    .map((item) => (
+                      <HeaderLink key={item.path} item={item} waiting={item.path === '/jobs' ? jobsWaiting : 0} />
                     ))}
                 </nav>
               </div>
@@ -85,5 +91,30 @@ export function AppLayout() {
         </Suspense>
       </main>
     </div>
+  )
+}
+
+// ── a header link ──
+
+/** The highest count the badge shows; past it, "99+". */
+const MAX_SHOWN = 99
+
+/** One page's link, with how many things on that page wait for the user, if any do. */
+function HeaderLink({ item: { path, labelKey, icon: Icon, end }, waiting }: { item: NavItem; waiting: number }) {
+  const { t } = useTranslation()
+  // The badge is a bare number, and would be the link's whole name once a narrow screen hides the label.
+  const name = waiting > 0 ? t('nav.jobsWaiting', { count: waiting, value: formatNumber(waiting) }) : undefined
+
+  return (
+    // The title names the link once a narrow screen hides its label.
+    <NavLink to={path} end={end} state={TO_PAGE_TOP} className="app-nav-link" title={name ?? t(labelKey)} aria-label={name}>
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      <span className="label-text">{t(labelKey)}</span>
+      {waiting > 0 && (
+        <span className="app-nav-count" aria-hidden="true">
+          {waiting > MAX_SHOWN ? t('nav.countOver', { value: formatNumber(MAX_SHOWN) }) : formatNumber(waiting)}
+        </span>
+      )}
+    </NavLink>
   )
 }

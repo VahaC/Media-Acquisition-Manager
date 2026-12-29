@@ -241,6 +241,23 @@ describe('DuplicateGroupCard decisions', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
+  // The sheet keeps this box in one row on a wide screen (duplicates.css), so they never make two.
+  it.each([
+    ['a possible match', possibleGroupOf(), 'Decide about this possible match'],
+    ['copies of one work', sameWorkGroup, 'Keep or remove these copies'],
+  ])('puts the rows and table switch and the actions of %s in one box, after the badges', (_, group, name) => {
+    // Arrange
+    const of = group
+
+    // Act
+    renderCard(of)
+
+    // Assert
+    const box = screen.getByRole('group', { name }).closest<HTMLElement>('.duplicates-controls')!
+    expect(within(box).getByRole('radiogroup', { name: 'Show versions as' })).toBeInTheDocument()
+    expect(box.previousElementSibling).toBe(screen.getByRole('list', { name: 'About this group' }))
+  })
+
   // ── MAM-40: Keep both ──
 
   it.each([

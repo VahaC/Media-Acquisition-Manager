@@ -1,7 +1,6 @@
-import { useId, useState } from 'react'
+import { startTransition, useId, useState } from 'react'
 import { Archive, CircleHelp, Copy, CopyCheck, Fingerprint, Layers, Link, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
 import { DuplicateGroupCard } from '@/components/duplicates/DuplicateGroupCard'
 import { DuplicateLeftRow } from '@/components/duplicates/DuplicateLeftRow'
 import { RemovedCopies } from '@/components/duplicates/RemovedCopies'
@@ -14,6 +13,7 @@ import { useAuthStore } from '@/lib/auth-store'
 import { DUPLICATE_TABS, tabFrom, tabQuery, type DuplicateLeaving, type DuplicateTab } from '@/lib/duplicates'
 import { useLibraryDuplicates } from '@/lib/queries'
 import type { LibraryDuplicateGroup } from '@/lib/types'
+import { useLastPage, useListAddress } from '@/lib/use-list-address'
 import { useLoadRetry } from '@/lib/use-load-retry'
 import { PAGE_SIZES, usePageSize } from '@/lib/use-page-size'
 import { getApiErrorMessage, retryCanHelp } from '@/lib/utils'
@@ -72,9 +72,9 @@ function rowKey(row: Row): string {
  * work, Possible — and Dismissed, the possible matches the owner took off the list, which every other tab
  * leaves out. The server filters and pages them.
  *
- * The tab is in the address (`?tab=Possible`, left out for All; one that isn't a tab reads as All), so F5
- * and Back keep it, and a new tab starts at page 1 — the page belongs to the tab it was reached on, the
- * idiom of LibraryPage, without an effect.
+ * The tab and its page are in the address (`?tab=Possible&page=2`; All and page 1 are left out, and a tab
+ * it doesn't know reads as All), so F5 and Back bring the list back where it stood (useListAddress), and a
+ * new tab starts at page 1. Removed copies keeps its page the same way.
  *
  * The owner confirms or dismisses a possible match on its card (Vasyl's decision of 2026-10-07; a member
  * sees the buttons disabled with the reason). A dismissed one leaves the list for Dismissed, and an undone
@@ -93,33 +93,32 @@ function rowKey(row: Row): string {
 export function DuplicatesPage() {
   const { t } = useTranslation(['duplicates', 'common'])
   const isOwner = useAuthStore((state) => state.user?.isOwner === true)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tab = tabFrom(searchParams.get('tab'), isOwner)
+  const { values, page, setValues, setPage } = useListAddress({ tab: 'All' })
+  const tab = tabFrom(values.tab, isOwner)
   const removedTab = tab === 'Removed'
   const idPrefix = useId()
   const panelId = `${idPrefix}-panel`
   const tabId = (of: DuplicateTab) => `${idPrefix}-tab-${of}`
   const [pageSize, setPageSize] = usePageSize(PAGE_SIZE_STORAGE_KEY)
-  // The page belongs to the tab it was reached on, so another tab starts at page 1.
-  const [paging, setPaging] = useState({ tab, page: 1 })
-  const onTab = paging.tab === tab
-  if (!onTab) setPaging({ tab, page: 1 })
-  const page = onTab ? paging.page : 1
   // Removed copies are no groups: that tab asks for the removals alone (RemovedCopies).
   const groups = useLibraryDuplicates({ ...tabQuery(removedTab ? 'All' : tab), page, pageSize }, !removedTab)
   const { data, error, isLoading, isPlaceholderData } = groups
   const load = useLoadRetry(groups)
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / pageSize)) : 1
   // A decision, a sync or an inspection can leave fewer groups than the page on screen needs: move to the
-  // last page there is. Only on this page's own answer, not the one kept on screen while it loads.
-  if (onTab && data && !isPlaceholderData && page > pages) setPaging({ tab, page: pages })
+  // last page there is. Only on this page's own answer, not the one kept on screen while it loads, nor one
+  // still held for All while Removed copies, which pages by its own list, is open.
+  useLastPage(page, data && !isPlaceholderData && !removedTab ? pages : null, setPage)
   // The short rows belong to the tab and the page they were made on, as the page belongs to its tab: another
-  // tab or page drops them, during render as `paging` is reset. Kept for a return instead, a removed copy's
+  // tab or page drops them, during render. Kept for a return instead, a removed copy's
   // row came back naming a copy put back meanwhile under Removed copies as still in the quarantine, and took
   // the focus from the tab again (DuplicateLeftRow's autoFocus).
   const [left, setLeft] = useState<LeftRows>({ tab, page, groups: [], made: 0 })
   if (left.tab !== tab || left.page !== page) setLeft({ tab, page, groups: [], made: left.made })
   const leftGroups = left.tab === tab && left.page === page ? left.groups : []
+  // A page past the last one has no groups, though the list has: its last page is on its way. A short row
+  // that took the last card's place stays till then.
+  const pastEnd = data !== undefined && data.items.length === 0 && data.totalCount > 0 && leftGroups.length === 0
   // A removed copy's row stands beside its group rather than for it: a group with files enough left is still one.
   const isLeft = (key: string) => leftGroups.some((entry) => entry.group.key === key && entry.change.kind !== 'Removed')
   // The cards in the server's order, each short row put back at the place its card had.
@@ -131,15 +130,16 @@ export function DuplicatesPage() {
   }
 
   const selectTab = (next: DuplicateTab) => {
-    if (next !== tab) setSearchParams(next === 'All' ? {} : { tab: next }, { replace: true })
+    if (next !== tab) setValues({ tab: next })
   }
 
-  const goToPage = (next: number) => setPaging({ tab, page: next })
-
-  const changePageSize = (next: number) => {
-    setPageSize(next)
-    goToPage(1)
-  }
+  // In one transition, as the router changes the address in one: apart, the page on screen was asked for in
+  // the new length before page 1 was.
+  const changePageSize = (next: number) =>
+    startTransition(() => {
+      setPageSize(next)
+      setPage(1)
+    })
 
   // From the rows as they are when the request ends, not as they were when its button was pressed: two cards
   // can leave while each other's request runs.
@@ -183,7 +183,7 @@ export function DuplicatesPage() {
 
       <div id={panelId} role="tabpanel" aria-labelledby={tabId(tab)} className="duplicates-panel">
         {removedTab ? (
-          <RemovedCopies pageSize={pageSize} onPageSize={changePageSize} />
+          <RemovedCopies page={page} onPage={setPage} pageSize={pageSize} onPageSize={changePageSize} />
         ) : (
           <>
             {/* Outside the ternary below, so a failed refresh adds a line above the cards instead of
@@ -204,7 +204,7 @@ export function DuplicatesPage() {
               >
                 {getApiErrorMessage(load.error)}
               </ErrorState>
-            ) : isLoading ? (
+            ) : isLoading || pastEnd ? (
               <p className="settings-muted">{t('common:loading')}</p>
             ) : data && data.totalCount === 0 && leftGroups.length === 0 ? (
               <div className="settings-empty">
@@ -228,7 +228,7 @@ export function DuplicatesPage() {
                   pageSize={pageSize}
                   pageSizes={PAGE_SIZES}
                   totalCount={data.totalCount}
-                  onPage={goToPage}
+                  onPage={setPage}
                   onPageSize={changePageSize}
                 />
               </>

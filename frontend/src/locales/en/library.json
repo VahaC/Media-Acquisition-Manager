@@ -195,6 +195,15 @@
     "identifier": "{{scheme}} {{value}}",
     "identifierSource": "Reported by {{source}}",
     "missingIdentifier": "No {{scheme}} id",
+    "warnings": "Warnings",
+    "totalSize": "{{size}} in all",
+    "copies": {
+      "notFound": "{{value}} not found",
+      "unreadable": "{{value}} couldn't be read",
+      "noAppPath": "{{value}} without a path in this app",
+      "noFile": "{{value}} without a file",
+      "notInspected": "{{value}} not inspected yet"
+    },
     "versions": "Versions",
     "noVersions": "No versions reported.",
     "noEpisodes": "No episodes reported."
@@ -206,6 +215,8 @@
   },
   "seasons": {
     "label": "Seasons",
+    "count_one": "{{value}} season",
+    "count_other": "{{value}} seasons",
     "episodes_one": "{{value}} episode",
     "episodes_other": "{{value}} episodes",
     "episodesOf": "Episodes of {{season}}",
@@ -230,8 +241,10 @@
       "tableTitle": "Versions as table"
     },
     "unlabelled": "Version {{number}}",
+    "showAll": "Show all {{value}}",
     "resolutionClass": "{{value}}p",
     "noAppPath": "No path in this app",
+    "notFound": "File not found",
     "unreadable": "Couldn't be read",
     "unknown": "Unknown",
     "table": {

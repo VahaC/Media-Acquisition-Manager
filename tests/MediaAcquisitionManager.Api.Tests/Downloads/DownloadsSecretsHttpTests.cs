@@ -109,6 +109,7 @@ public sealed class DownloadsSecretsHttpTests : IClassFixture<MediaAcquisitionMa
                 "GET api/downloads/{id:guid}/files",
                 "POST api/downloads",
                 "POST api/downloads/{id:guid}/cancel",
+                "POST api/downloads/{id:guid}/settle",
             ],
             endpoints);
     }
@@ -177,7 +178,7 @@ public sealed class DownloadsSecretsHttpTests : IClassFixture<MediaAcquisitionMa
         _qbittorrent.Intercept = null;
 
         // Every read of a download: the dialog's choices for each release, and each job and its files, by whoever
-        // sent it; the Jobs page's list of each; and a cancel's answer.
+        // sent it; the Jobs page's list of each; a cancel's answer; and the answer to filing a failed one away.
         var reads = new List<HttpResponseMessage>();
         foreach (var (user, release, response) in sent)
         {
@@ -197,6 +198,7 @@ public sealed class DownloadsSecretsHttpTests : IClassFixture<MediaAcquisitionMa
         var ownerJobs = (await ownerList.Content.ReadFromJsonAsync<DownloadJobListResponse>(MediaAcquisitionManagerApiFactory.JsonOptions, cancellationToken))!;
         var memberJobs = (await memberList.Content.ReadFromJsonAsync<DownloadJobListResponse>(MediaAcquisitionManagerApiFactory.JsonOptions, cancellationToken))!;
         reads.Add(await _factory.PostHttpRequest($"{sent[1].Response.Headers.Location!.AbsolutePath}/cancel", _member.AccessToken));
+        reads.Add(await _factory.PostHttpRequest($"{sent[3].Response.Headers.Location!.AbsolutePath}/settle", _owner.AccessToken));
 
         //Assert
         // The sweep reads what it planted: each path ran as meant, with the planted values on the wire.

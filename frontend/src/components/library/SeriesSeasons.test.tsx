@@ -81,6 +81,23 @@ describe('SeriesSeasons', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
+  it('lists the first five versions of an episode of many, with the rest on Show all', async () => {
+    // Arrange
+    const copies = Array.from({ length: 65 }, (_, index) => ({ ...daybreak.versions[0], id: `copy-${index}` }))
+    vi.mocked(libraryApi.episodes).mockImplementation(async (_, query) => worksPage(query, [yellowstoneEpisodeOf({ versions: copies })]))
+    const { user } = renderSeasons()
+    await user.click(seasonRow('Season 1'))
+    const versions = within(await episodesOf('Season 1')).getByRole('list', { name: 'Versions' })
+    const first = within(versions).getAllByRole('button').length
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Show all 65' }))
+
+    // Assert
+    expect(first).toBe(5)
+    expect(within(versions).getAllByRole('button')).toHaveLength(65)
+  })
+
   it.each([
     ['Specials', '0'],
     ['No season', 'None'],

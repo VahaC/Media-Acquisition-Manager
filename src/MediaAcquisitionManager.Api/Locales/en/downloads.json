@@ -33,6 +33,9 @@
     "already-cancelled": "This download is already cancelled, so there's nothing to stop following.",
     "still-being-sent": "This download is still being sent, so it can't be cancelled yet. Try again in a few minutes."
   },
+  "settle": {
+    "not-failed": "This download didn't fail, so there's nothing to move to Finished."
+  },
   "sender": {
     "locator-unreadable": "The release's download link can't be read with this installation's encryption key, so nothing was sent. Search again.",
     "replacement-magnet": "This release turned out to be a magnet link, whose files the app can't check before sending, so nothing was sent and no copy will be replaced. Pick Keep both to download it.",

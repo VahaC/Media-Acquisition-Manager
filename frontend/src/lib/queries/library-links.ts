@@ -266,13 +266,12 @@ export const useLibraryLinkBatch = (batchId: string, enabled: boolean) => {
 
 /**
  * MAM-34 — one page of the links of a filter: the conflicts, those whose item is gone, or those not
- * identified (owner-only). `enabled` is false for a member, whom the API refuses (the panel's count).
+ * identified (owner-only).
  */
-export const useLibraryLinkList = (query: LibraryLinksQuery, enabled = true) =>
+export const useLibraryLinkList = (query: LibraryLinksQuery) =>
   useQuery({
     queryKey: qk.library.links.list(query),
     queryFn: () => libraryLinksApi.links(query),
-    enabled,
     placeholderData: keepPreviousData,
     // A 400 for a filter or a page the server refuses won't change on a second try.
     retry: false,
@@ -359,14 +358,14 @@ const PENDING_LINKS: LibraryLinksQuery = { filter: 'Pending', page: 1, pageSize:
 
 /**
  * MAM-34 — what "Update Jellyfin" would still identify, and the batch under way (owner-only, Vasyl's
- * decision of 2026-10-06). `enabled` is false for a member, whom the API refuses.
+ * decision of 2026-10-06).
  *
  * Asked for again every `LINK_POLL_MS` while a batch is under way (`progress` not null), so its "done of
  * total" moves and a reload in the middle finds it still going. The answer that brings its end (the
  * cache held a batch, the new one holds none) asks for the works and every list of links again: the
  * cards, the Not identified count and its tab changed.
  */
-export const useLibraryLinkCatchUp = (enabled: boolean) => {
+export const useLibraryLinkCatchUp = () => {
   const queryClient = useQueryClient()
   return useQuery({
     queryKey: qk.library.links.catchUp,
@@ -380,7 +379,6 @@ export const useLibraryLinkCatchUp = (enabled: boolean) => {
       }
       return next
     },
-    enabled,
     refetchInterval: (query) => (query.state.data?.progress != null ? LINK_POLL_MS : false),
     // A 403 for anyone but the owner won't change on a second try.
     retry: false,
@@ -396,11 +394,10 @@ export const useLibraryLinkCatchUp = (enabled: boolean) => {
  * the works again. The Pending list itself is left out of that: invalidating the query whose answer is
  * being returned would cancel it and ask again, with the same cache, forever.
  */
-export const usePendingLibraryLinks = (enabled: boolean) => {
+export const usePendingLibraryLinks = () => {
   const queryClient = useQueryClient()
   return useQuery({
     queryKey: qk.library.links.list(PENDING_LINKS),
-    enabled,
     queryFn: async () => {
       const next = await libraryLinksApi.links(PENDING_LINKS)
       const previous = queryClient.getQueryData<LibraryLinkList>(qk.library.links.list(PENDING_LINKS))

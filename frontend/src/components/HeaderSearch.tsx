@@ -5,6 +5,7 @@ import { createSearchParams, useLocation, useNavigate, useNavigationType, useSea
 import { Input } from '@/components/ui/input'
 import { useCachedSearch } from '@/lib/queries'
 import { isSearchId } from '@/lib/search-query'
+import { TO_PAGE_TOP } from '@/lib/use-page-top'
 import '@/styles/app-layout.css' // .app-search* — the field, its icon and the "/" key, set in the header
 
 /** The page the field searches on. */
@@ -67,7 +68,11 @@ export function HeaderSearch() {
     event.preventDefault()
     const text = value.trim()
     // URLSearchParams encodes the text, so a `&` or a `#` in a title stays part of it.
-    navigate(text === '' ? SEARCH_PATH : { pathname: SEARCH_PATH, search: `?${createSearchParams({ q: text })}` })
+    // From the Search page itself too, the new search is read from its top.
+    navigate(
+      text === '' ? SEARCH_PATH : { pathname: SEARCH_PATH, search: `?${createSearchParams({ q: text })}` },
+      { state: TO_PAGE_TOP },
+    )
     // The field now follows the search it asked for.
     setTyped(null)
     // The results are what the person reads next; on a phone this also puts the keyboard away.

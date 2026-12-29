@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { copyRemovalsApi } from '@/lib/copy-removals-api'
 import { duplicatesApi } from '@/lib/duplicates-api'
@@ -12,6 +12,7 @@ import { DuplicatesPage } from '@/pages/DuplicatesPage'
 import { apiError } from '@/test/api-error'
 import { owner, signInAs } from '@/test/auth-session'
 import { REMOVAL_ID, removalOf, removalsPage, removedNameOf, removedSubtitle, removedVideoPath } from '@/test/copy-removals'
+import { duplicatesPage, sameWorkGroup } from '@/test/duplicates'
 
 vi.mock('@/lib/duplicates-api')
 vi.mock('@/lib/copy-removals-api')
@@ -19,6 +20,17 @@ vi.mock('@/lib/copy-removals-api')
 // MAM-40 — the owner's Removed copies tab: the copies he removed that are still in the quarantine, paged by
 // the server, with the room they take; each with its paths, size, when and by whom, its state and its files,
 // and Restore and Delete for good behind a confirmation, each disabled when the server says it can't be done.
+
+/**
+ * The address the page is at, so a test can read what the page put there. Not an <output>: its role is the
+ * ok banner's.
+ */
+function Address() {
+  const location = useLocation()
+  return <p title="Address">{location.pathname + location.search}</p>
+}
+
+const address = () => screen.getByTitle('Address').textContent
 
 function renderPage(path = '/library/duplicates?tab=Removed') {
   signInAs(owner)
@@ -30,6 +42,7 @@ function renderPage(path = '/library/duplicates?tab=Removed') {
           <Routes>
             <Route path="/library/duplicates" element={<DuplicatesPage />} />
           </Routes>
+          <Address />
         </MemoryRouter>
       </ConfirmProvider>
     </QueryClientProvider>,
@@ -259,6 +272,47 @@ describe('DuplicatesPage Removed copies', () => {
     ])
     expect(screen.getByText(`The quarantine holds ${formatFileSize(445_371_254_190)} of removed copies.`)).toBeInTheDocument()
     expect(duplicatesApi.list).not.toHaveBeenCalled()
+  })
+
+  it('keeps its page in the address, opens on it, and starts at page 1 when the tab is picked', async () => {
+    // Arrange
+    vi.mocked(copyRemovalsApi.list).mockImplementation(async (query) => removalsPage(query, [removalOf()], 30))
+    vi.mocked(duplicatesApi.list).mockImplementation(async (query) => duplicatesPage(query, [sameWorkGroup], 30))
+    const { user } = renderPage('/library/duplicates?tab=Removed&page=2')
+    await screen.findByText('26–30 of 30')
+    const opened = vi.mocked(copyRemovalsApi.list).mock.calls.map(([query]) => query)
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'All' }))
+    await user.click(await screen.findByRole('button', { name: 'Next page' }))
+    await screen.findByText('26–30 of 30')
+    await user.click(screen.getByRole('tab', { name: 'Removed copies' }))
+
+    // Assert
+    expect(opened).toEqual([{ page: 2, pageSize: 25 }])
+    expect(await screen.findByText('1–25 of 30')).toBeInTheDocument()
+    expect(address()).toBe('/library/duplicates?tab=Removed')
+  })
+
+  it('moves to the page before when Restore empties the last one, still saying what it did', async () => {
+    // Arrange
+    let restored = false
+    vi.mocked(copyRemovalsApi.list).mockImplementation(async (query) =>
+      removalsPage(query, query.page === 1 ? [otherRemoval] : restored ? [] : [removalOf()], restored ? 25 : 26))
+    vi.mocked(copyRemovalsApi.restore).mockImplementation(async () => {
+      restored = true
+      return removalOf({ state: 'Restored', canRestore: false, canDeleteForGood: false })
+    })
+    const { user } = renderPage('/library/duplicates?tab=Removed&page=2')
+    await user.click(within(await card()).getByRole('button', { name: 'Restore' }))
+
+    // Act
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }))
+
+    // Assert
+    expect(await screen.findByText('1–25 of 25')).toBeInTheDocument()
+    expect(screen.getByText(`Restored “${fileName}”: it is back where it was.`)).toBeInTheDocument()
+    expect(address()).toBe('/library/duplicates?tab=Removed')
   })
 
   it('asks before putting the copy back, listing what goes back, with Restore first and Cancel last', async () => {

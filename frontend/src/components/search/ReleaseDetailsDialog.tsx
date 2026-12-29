@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useRef, useState } from 'react'
+import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SeriesSeasons } from '@/components/library/SeriesSeasons'
 import { VersionItem } from '@/components/library/VersionItem'
@@ -23,6 +24,11 @@ interface ReleaseDetailsDialogProps {
    * matches point at.
    */
   library: LibraryMatch[]
+  /**
+   * Closes the dialog and opens the one that sends the release to a download client, which gives the
+   * focus back to `opener`, the row's button this dialog was opened from.
+   */
+  onDownload: (opener: Element | null) => void
   onClose: () => void
 }
 
@@ -43,9 +49,10 @@ interface ReleaseDetailsDialogProps {
  * MAM-30 — and what that description was read as, beside what the title was: the library matches
  * read both (a Jackett title can be the English part alone, its description the Ukrainian one too).
  *
- * The parent mounts it only while it is open. Its body is the one scroller; Close sits last.
+ * The parent mounts it only while it is open. Its body is the one scroller; under it Download first,
+ * so the release read about here is sent from here, and Close last.
  */
-export function ReleaseDetailsDialog({ release, library, onClose }: ReleaseDetailsDialogProps) {
+export function ReleaseDetailsDialog({ release, library, onDownload, onClose }: ReleaseDetailsDialogProps) {
   const { t } = useTranslation(['search', 'library', 'common'])
   const listingId = useId()
   const libraryId = useId()
@@ -57,10 +64,25 @@ export function ReleaseDetailsDialog({ release, library, onClose }: ReleaseDetai
     return work ? [{ match, work }] : []
   })
   const unknown = t('details.unknown')
+  // The row's button, to give the focus back to on close, as RecommendationOverviewDialog does.
+  const [opener] = useState(() => document.activeElement)
+  // Closed by Download, the focus belongs to the dialog that opens in its place.
+  const toDownload = useRef(false)
+
+  const download = () => {
+    toDownload.current = true
+    onDownload(opener)
+  }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="settings-dialog search-details-dialog">
+      <DialogContent
+        className="settings-dialog search-details-dialog"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (!toDownload.current && opener instanceof HTMLElement) opener.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="search-details-title">{release.title}</DialogTitle>
           {/* MAM-33 — Toloka's own topic title, which names the work in Ukrainian too. */}
@@ -128,6 +150,10 @@ export function ReleaseDetailsDialog({ release, library, onClose }: ReleaseDetai
           </section>
         </div>
         <DialogFooter>
+          <Button type="button" onClick={download}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('release.download')}
+          </Button>
           <ReleaseSourceLink url={release.sourcePageUrl} size="default" />
           <Button type="button" variant="outline" onClick={onClose}>{t('common:close')}</Button>
         </DialogFooter>

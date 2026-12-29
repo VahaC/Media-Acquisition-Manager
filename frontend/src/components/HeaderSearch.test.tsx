@@ -382,7 +382,7 @@ describe('HeaderSearch', () => {
 
     // Assert
     expect(field()).toHaveAttribute('aria-keyshortcuts', '/')
-    expect(field()).toHaveAttribute('placeholder', 'Search a movie or a series by title, e.g. Interstellar (2014)')
+    expect(field()).toHaveAttribute('placeholder', 'Interstellar (2014)')
     expect(screen.getByRole('search')).toContainElement(field())
   })
 

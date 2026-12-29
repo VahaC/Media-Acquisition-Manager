@@ -172,7 +172,8 @@ audit rows, the revoked tokens' rows, the deleted member's traces and that cance
 2026-10-21 Vasyl had the headings of Phases A, C, D and E below marked shipped, each with its
 release, as Phase B's is. Release 0.5.1 (2026-12-28), of no phase, opens a recommendation's Releases
 in a dialog over the list, leaves other films out of a search by id, and is built on .NET 10.0.16 for
-its security fixes.
+its security fixes. Release 0.5.2 (2026-12-29), of no phase either, holds the fixes of a review of every
+page's use: Home, Jobs and the lists.
 This file lists unshipped phases only. When a phase ships, its heading becomes
 `### ✅ Shipped (<release>) Phase …`, and its detail later moves to `HISTORY.md`. The phases
 follow §6 of the
@@ -635,7 +636,7 @@ episode, and how much space could really be recovered — without the app guessi
   MAM-33; a TV title is read for its seasons, episodes and span of years, a
   TV release matches library series only and a movie release movies only, and each TV match counts
   the episodes held of what it claims; the Search page lists series in **In your library**, has a
-  Season field and a Movies/TV filter (Vasyl's decisions 4 and 6). The owner maps a release source's
+  Season field (under **Narrow** since 0.5.2) and a Movies/TV filter (Vasyl's decisions 4 and 6). The owner maps a release source's
   sections to destinations, and the Download dialog opens on the destination the release's section
   is mapped to, else the default (Vasyl's decision 5,
   [ADR 0020](docs/adr/0020-a-release-is-tv-by-its-category-matches-only-series-and-its-tracker-section-picks-the-destination-offered-first.md)).

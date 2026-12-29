@@ -21,14 +21,15 @@ html {
   z-index: 30;
 }
 
-/* MAM-16 — three columns: the brand on the left, the links in a centre column of at most 52rem, and
+/* MAM-16 — three columns: the brand on the left, the links in a centre column of at most 56rem, and
    the user menu on the right. The side columns are as wide as their content and share what is left
    evenly, so the centre column stays in the middle of the window.
-   MAM-21 — 52rem, widened from 42rem: in 672px the owner's five labelled links (Duplicates joined them)
-   left the search field 111px however wide the window; see the budget at the 76rem rule below. */
+   MAM-21 — widened from 42rem: in 672px the owner's five labelled links (Duplicates joined them) left the
+   search field 111px however wide the window; see the budget at the 76rem rule below. 56rem, from 52rem:
+   a 1440px window had 180px to spare beside a field cut to 245px in Ukrainian. */
 .app-header {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 52rem) minmax(max-content, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 56rem) minmax(max-content, 1fr);
   align-items: center;
   gap: 1.25rem;
   padding: 0.625rem 1.5rem;
@@ -161,6 +162,7 @@ html {
 }
 
 .app-nav-link {
+  position: relative; /* for .app-nav-count */
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -188,6 +190,27 @@ html {
 .app-nav-link[aria-current='page'] {
   color: var(--foreground);
   background: var(--tint-selected);
+}
+
+/* How many jobs wait for the user, over the corner of the Jobs link: out of the flow, so the header is as
+   wide with it as without it. Anchored on the right, so "99+" grows over the link and not towards the user
+   menu, 12px away on a phone. A warning badge's look, text in the foreground colour and the amber on the
+   border, laid over the card colour, as the icon lies under it. */
+.app-nav-count {
+  position: absolute;
+  top: -0.4375rem;
+  right: -0.3125rem;
+  min-width: 1.125rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--status-attention);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(var(--tint-warning), var(--tint-warning)), var(--card);
+  color: var(--foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  text-align: center;
 }
 
 /* MAM-4 — the user menu, at the right end of the header. */
@@ -260,8 +283,10 @@ html:has(.app-offline) {
    - As icons, with 12px between the columns, the owner's field gets width − 15 − 48 − 2 × 12 − 224 −
      102 − 12 − 196 = width − 621px: 228px at 849px, where the brand shows its name and version again
      (53rem, below); a member's 268px there.
-   From about 1261px the centre column reaches its 52rem and the field stays at 271px for the owner,
-   364px for a member. Checked in Chrome on 2026-10-07 at 1280, 1217, 1216, 1024, 849, 848 and 768px. */
+   From about 1325px the centre column reaches its 56rem and the field stays at 335px for the owner,
+   428px for a member. The widths up to 1280px were checked in Chrome on 2026-10-07, when the column ended
+   at 52rem; the last two are the same sum. The placeholder, a title and its year, needs 108px of text in
+   English and 125px in Ukrainian besides the field's 76px of padding. */
 @media (max-width: 76rem) {
   .app-header {
     gap: 0.75rem;
@@ -337,8 +362,9 @@ html:has(.app-offline) {
    Tab still reaches the field right after the logo, before the links above it: it stays the header's
    first control, as on a wider screen, rather than the DOM order changing with the width.
    MAM-21 — up to 560px, from 480px: the owner's five link icons left the field 54px at 481px and
-   133px at 560px. */
-@media (max-width: 560px) {
+   133px at 560px. Since 2026-12-29 up to 37rem (592px), where the row's field first shows the whole
+   Ukrainian placeholder: 114px of text, 16px of the browser's clear button and 50px of padding and frame. */
+@media (max-width: 37rem) {
   html {
     scroll-padding-top: 7rem;
   }

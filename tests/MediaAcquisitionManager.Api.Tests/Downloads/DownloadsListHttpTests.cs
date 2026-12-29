@@ -330,6 +330,8 @@ public sealed class DownloadsListHttpTests : IClassFixture<MediaAcquisitionManag
                 "replacement",
                 // MAM-30 — what its key is: a category or a folder.
                 "destinationKind",
+                // When its failure was settled, and what a search for another release of the work is made with.
+                "failureSettledUtc", "searchText",
             ],
             item.EnumerateObject().Select(property => property.Name));
         Assert.Equal("NeedsLinking", item.GetProperty("status").GetString());

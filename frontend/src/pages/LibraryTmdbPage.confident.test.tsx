@@ -3,7 +3,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { i18n as I18n } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/shared/ConfirmDialog'
 import { i18n } from '@/lib/i18n'
 import { libraryLinksApi } from '@/lib/library-links-api'
@@ -42,18 +42,27 @@ vi.mock('@/lib/recommendations-api')
 /** The series and its confident show. */
 const confidentPenguins = { work: penguins, candidate: { ...penguinsShow, isConfident: true } }
 
+/** The address the page is at, so a test can read what a list put there. */
+function Address() {
+  const location = useLocation()
+  return <output aria-label="Address">{location.pathname + location.search}</output>
+}
+
+const address = () => screen.getByRole('status', { name: 'Address' }).textContent
+
 /** `translations`: the i18n instance the page reads its text from, the app's own unless a test brings one. */
-function renderPage(translations: I18n = i18n) {
+function renderPage(translations: I18n = i18n, path = '/library/tmdb?tab=Confident') {
   signInAs(owner)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <I18nextProvider i18n={translations}>
       <QueryClientProvider client={client}>
         <ConfirmProvider>
-          <MemoryRouter initialEntries={['/library/tmdb?tab=Confident']}>
+          <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/library/tmdb" element={<LibraryTmdbPage />} />
             </Routes>
+            <Address />
           </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
@@ -473,6 +482,56 @@ describe('LibraryTmdbPage Confident tab', () => {
     expect(await screen.findByRole('checkbox', { name: '121. Calypso Cat (1962)' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Link 1 work' })).toBeEnabled()
     expect(libraryLinksApi.confident).toHaveBeenLastCalledWith({ locationId: undefined, page: 2, pageSize: 25 })
+    expect(address()).toBe('/library/tmdb?tab=Confident&page=2')
+  })
+
+  it('asks once, for the first page, when the page length changes on a later one', async () => {
+    // Arrange
+    vi.mocked(libraryLinksApi.confident).mockImplementation(async (query) => confidentPage(query, [confidentCalypso], 60))
+    const { user } = renderPage(i18n, '/library/tmdb?tab=Confident&page=2')
+    await screen.findByRole('checkbox', { name: '121. Calypso Cat (1962)' })
+
+    // Act
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Per page' }), '50')
+
+    // Assert
+    await vi.waitFor(() => expect(address()).toBe('/library/tmdb?tab=Confident'))
+    expect(vi.mocked(libraryLinksApi.confident).mock.calls.map(([query]) => query)).toEqual([
+      { locationId: undefined, page: 2, pageSize: 25 },
+      { locationId: undefined, page: 1, pageSize: 50 },
+    ])
+  })
+
+  it('opens at the library and the page its address names, as F5 and Back do, and another tab drops both', async () => {
+    // Arrange
+    vi.mocked(libraryLinksApi.confident).mockImplementation(async (query) => confidentPage(query, [confidentCalypso], 30))
+    const { user } = renderPage(i18n, `/library/tmdb?tab=Confident&library=${filmsCount.locationId}&page=2`)
+    await screen.findByRole('checkbox', { name: '121. Calypso Cat (1962)' })
+    expect(screen.getByRole('combobox', { name: 'Library' })).toHaveValue(filmsCount.locationId)
+    expect(libraryLinksApi.confident).toHaveBeenCalledExactlyOnceWith({ locationId: filmsCount.locationId, page: 2, pageSize: 25 })
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'Conflicts' }))
+
+    // Assert
+    expect(address()).toBe('/library/tmdb?tab=Conflicts')
+  })
+
+  it('starts another library at page 1, and reads a library that is no id as every library', async () => {
+    // Arrange
+    vi.mocked(libraryLinksApi.confident).mockImplementation(async (query) => confidentPage(query, [confidentCalypso], 30))
+    const { user } = renderPage(i18n, '/library/tmdb?tab=Confident&library=films&page=2')
+    await screen.findByRole('checkbox', { name: '121. Calypso Cat (1962)' })
+
+    // Act
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Library' }), 'Фільми')
+
+    // Assert
+    await vi.waitFor(() => expect(address()).toBe(`/library/tmdb?tab=Confident&library=${filmsCount.locationId}`))
+    expect(vi.mocked(libraryLinksApi.confident).mock.calls.map(([query]) => query)).toEqual([
+      { locationId: undefined, page: 2, pageSize: 25 },
+      { locationId: filmsCount.locationId, page: 1, pageSize: 25 },
+    ])
   })
 
   it('says when no work has a confident suggestion', async () => {
